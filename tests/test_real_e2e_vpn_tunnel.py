@@ -191,7 +191,7 @@ class TestRealE2EVPTunnel:
             inventory_file.write(inventory)
             inventory_path = inventory_file.name
 
-        playbook_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".rig", "playbooks", "vpn-gateway.yml")
+        playbook_path = os.path.join(os.path.dirname(__file__), "fixtures", "vpn-gateway.yml")
         try:
             result = subprocess.run(
                 [
