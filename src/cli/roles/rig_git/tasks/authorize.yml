@@ -36,7 +36,10 @@
           copy:
             dest: /home/{{ rig_user }}/.config/rig/git-provider.env
             mode: "0600"
+            # The header keeps the file non-empty: ansible-core 2.21 rejects empty
+            # `content`, and with only per-Repo PATs set neither token renders.
             content: |
+              # managed by rig
               {% if _rig_gh_token | length > 0 %}
               GH_TOKEN={{ _rig_gh_token }}
               {% endif %}
@@ -51,6 +54,7 @@
             dest: /home/{{ rig_user }}/.config/rig/git-hosts
             mode: "0600"
             content: |
+              # managed by rig
               {% for t in rig_git_repo_tokens | default([]) %}
               {% set _tok = lookup('vars', t.var, default='') %}
               {% if _tok | length > 0 %}

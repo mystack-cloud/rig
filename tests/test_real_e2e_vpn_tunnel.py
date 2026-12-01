@@ -29,6 +29,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 # Import vpn module for type hints
 import cli.vpn as vpn  # type: ignore
 
+# cax11 (the default) hits Hetzner placement errors in CI; cpx22 has capacity.
+E2E_SERVER_TYPE = "cpx22"
+
 
 def test_requires_credentials():
     """Check if credentials are available for E2E tests"""
@@ -93,6 +96,7 @@ class TestRealE2EVPTunnel:
         env = RemoteDevEnvironment(
             name=vpn_vm_name,
             config={
+                "host": {"server_type": E2E_SERVER_TYPE},
                 "firewall": {
                     "extra_rules": [
                         {

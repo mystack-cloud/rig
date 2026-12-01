@@ -21,6 +21,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from cli.remote_dev import AnsibleManager, ProjectConfig, RemoteDevEnvironment
 
 # Test repository to clone: the rig repository itself
+# cax11 (the default) hits Hetzner placement errors in CI; cpx22 has capacity.
+E2E_SERVER_TYPE = "cpx22"
+
 RIG_REPO = "https://github.com/mystack-cloud/rig.git"
 RIG_REPO_NAME = "rig"
 RIG_CLONE_DEST = "/workspace/rig"
@@ -144,7 +147,7 @@ class TestWorkspaceGitClone:
         assert os.path.exists(os.path.join(project_config.rig_dir, "provision.yml"))
         assert os.path.exists(os.path.join(project_config.rig_dir, "materialize.yml"))
 
-        env = RemoteDevEnvironment(name=unique_env_name)
+        env = RemoteDevEnvironment(name=unique_env_name, config={"host": {"server_type": E2E_SERVER_TYPE}})
         env.name = unique_env_name
         env.vm_name = unique_env_name
         assert env.setup(), "Environment setup should succeed"
@@ -235,7 +238,7 @@ class TestGitAuthentication:
         project_config = ProjectConfig(test_workspace_dir)
         project_config.init(name=unique_env_name, ansible_enabled=True)
 
-        env = RemoteDevEnvironment(name=unique_env_name)
+        env = RemoteDevEnvironment(name=unique_env_name, config={"host": {"server_type": E2E_SERVER_TYPE}})
         env.name = unique_env_name
         env.vm_name = unique_env_name
         assert env.setup()

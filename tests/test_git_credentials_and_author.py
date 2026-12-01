@@ -281,10 +281,28 @@ def test_authorize_writes_per_repo_tokens_from_their_vars():
             {"host": "x.example", "user": "oauth2", "var": "unset"},
         ],
     )
-    assert rendered.strip() == "gitlab.com oauth2 glpat-1"
+    assert [ln for ln in rendered.splitlines() if ln.strip()][1:] == ["gitlab.com oauth2 glpat-1"]
     assert next(t for t in _authorize_tasks() if t["name"] == "Provider tokens for git, gh and glab")["when"].count(
         "rig_git_repo_tokens"
     )
+
+
+def test_token_files_are_never_empty_when_no_token_is_set():
+    # ansible-core 2.21 rejects `copy` with empty content; per-Repo PATs alone
+    # (no github_pat / gitlab_pat) used to render the provider env file empty.
+    import jinja2
+
+    block = _provider_block()
+    for prefix in ("Write the provider token file", "Write the per-repo token file"):
+        task = next(t for t in block if t["name"].startswith(prefix))
+        template = jinja2.Environment().from_string(task["copy"]["content"])
+        rendered = template.render(
+            lookup=lambda _kind, _name, default="": default,
+            _rig_gh_token="",
+            _rig_gl_token="",
+            rig_git_repo_tokens=[{"host": "gitlab.com", "user": "oauth2", "var": "p_git_pat"}],
+        )
+        assert rendered.strip() == "# managed by rig"
 
 
 def test_git_repo_token_vars_lists_https_repos_with_their_own_password_var():
