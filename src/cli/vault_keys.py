@@ -171,10 +171,60 @@ def write_data_key_file(data_key: str, path: str) -> None:
         pass
 
 
-def materialize_data_keys(identity_key: str, shared_key: str) -> tuple[str, str]:
+def _key_owner_path() -> str:
+    return os.path.join(TMP_RIG_DIR, ".key-owner")
+
+
+def wrap_fingerprint(identity_wrap: str, shared_wrap: str) -> str:
+    """Stable id of a project's key wraps (the wraps are public ciphertext)."""
+    blob = f"{identity_wrap}\n{shared_wrap}"
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+
+
+def project_wrap_fingerprint(project_dir: str, identity: str | None = None) -> str | None:
+    """Fingerprint of the project's key wraps, or None when it has none."""
+    wraps = read_wrap_fields(personal_vars_path(project_dir, identity))
+    if IDENTITY_DATA_KEY_VAR not in wraps or SHARED_DATA_KEY_VAR not in wraps:
+        return None
+    return wrap_fingerprint(wraps[IDENTITY_DATA_KEY_VAR], wraps[SHARED_DATA_KEY_VAR])
+
+
+def cached_keys_belong_to_project(project_dir: str, identity: str | None = None) -> bool:
+    """
+    True when keys cached under /tmp/.rig may be used for this project.
+
+    /tmp/.rig is shared by every project of the user, so another project's
+    unlock or ``rig init`` can replace the keys. A project with key wraps only
+    accepts a cache materialized from those same wraps. A project without
+    wraps (legacy / test fallback) accepts any cache.
+    """
+    fingerprint = project_wrap_fingerprint(project_dir, identity)
+    if fingerprint is None:
+        return True
+    return read_data_key_file(_key_owner_path()) == fingerprint
+
+
+def tmp_keys_match_project(project_dir: str, identity: str | None = None) -> bool:
+    """Both cached keys exist and belong to this project."""
+    return tmp_data_keys_present() and cached_keys_belong_to_project(project_dir, identity)
+
+
+def materialize_data_keys(
+    identity_key: str,
+    shared_key: str,
+    owner_fingerprint: str | None = None,
+) -> tuple[str, str]:
     """Write both data keys under /tmp/.rig and return their paths."""
     write_data_key_file(identity_key, PERSONAL_DATA_KEY_PATH)
     write_data_key_file(shared_key, SHARED_DATA_KEY_PATH)
+    if owner_fingerprint:
+        write_data_key_file(owner_fingerprint, _key_owner_path())
+    else:
+        # Keys of unknown origin: no project with wraps may claim them.
+        try:
+            os.unlink(_key_owner_path())
+        except OSError:
+            pass
     # Keep legacy path as a copy of the identity key for older call sites.
     write_data_key_file(identity_key, DEFAULT_DATA_KEY_PATH)
     return PERSONAL_DATA_KEY_PATH, SHARED_DATA_KEY_PATH
@@ -285,10 +335,10 @@ def unlock_data_keys(
 
     Returns ``(personal_key_path, shared_key_path)``.
     """
-    if tmp_data_keys_present():
+    ident = resolve_identity(identity)
+    if tmp_keys_match_project(project_dir, ident):
         return PERSONAL_DATA_KEY_PATH, SHARED_DATA_KEY_PATH
 
-    ident = resolve_identity(identity)
     id_path = personal_vars_path(project_dir, ident)
     wraps = read_wrap_fields(id_path)
     if IDENTITY_DATA_KEY_VAR not in wraps or SHARED_DATA_KEY_VAR not in wraps:
@@ -309,7 +359,11 @@ def unlock_data_keys(
     )
     identity_dk = unwrap_with_master_key(wraps[IDENTITY_DATA_KEY_VAR], key)
     shared_dk = unwrap_with_master_key(wraps[SHARED_DATA_KEY_VAR], key)
-    return materialize_data_keys(identity_dk, shared_dk)
+    return materialize_data_keys(
+        identity_dk,
+        shared_dk,
+        wrap_fingerprint(wraps[IDENTITY_DATA_KEY_VAR], wraps[SHARED_DATA_KEY_VAR]),
+    )
 
 
 def shared_vault_exists(project_dir: str) -> bool:
@@ -377,7 +431,11 @@ def bootstrap_identity_keys(
         shared_data_key=shared_dk,
         master_key=key,
     )
-    personal_path, shared_path = materialize_data_keys(identity_dk, shared_dk)
+    personal_path, shared_path = materialize_data_keys(
+        identity_dk,
+        shared_dk,
+        project_wrap_fingerprint(project_dir, ident),
+    )
     print(f"Wrote key wraps to {id_path}")
     print(f"Materialized data keys under {TMP_RIG_DIR}")
     return ident, personal_path, shared_path

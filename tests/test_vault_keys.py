@@ -160,3 +160,68 @@ def test_write_filtered_vars_copy_drops_connection_vars(tmp_path):
     only = tmp_path / "only.yml"
     only.write_text("ansible_connection: ssh\n")
     assert write_filtered_vars_copy(str(only), str(tmp_path / "o2.yml")) is None
+
+
+def _bootstrap(tmp_path, name, master):
+    project = tmp_path / name
+    project.mkdir()
+    (project / "rig.yml").write_text("kind: workspace\n")
+    answers = iter(["tester"])
+    secrets = iter([master, master])
+    bootstrap_identity_keys(
+        str(project),
+        input_fn=lambda _p: next(answers),
+        secret_fn=lambda _p: next(secrets),
+        config=RigConfig(path=str(tmp_path / "cfg")),
+        shared_data_key="shared-key",
+    )
+    return project
+
+
+def test_unlock_reunwraps_when_another_project_replaced_tmp_keys(tmp_path, monkeypatch):
+    """/tmp/.rig is global: a rig init elsewhere must not poison this project."""
+    monkeypatch.setenv("RIG_CONFIG", str(tmp_path / "cfg"))
+    project_a = _bootstrap(tmp_path, "a", "master-a")
+    key_a = read_data_key_file(vault_keys.PERSONAL_DATA_KEY_PATH)
+    _bootstrap(tmp_path, "b", "master-b")  # overwrites the cached keys
+    assert read_data_key_file(vault_keys.PERSONAL_DATA_KEY_PATH) != key_a
+
+    with pytest.raises(ValueError, match="Incorrect master key"):
+        unlock_data_keys(str(project_a), identity="tester", master_key="wrong")
+
+    unlock_data_keys(str(project_a), identity="tester", master_key="master-a")
+    assert read_data_key_file(vault_keys.PERSONAL_DATA_KEY_PATH) == key_a
+
+
+def test_unlock_reprompts_for_cache_without_owner(tmp_path, monkeypatch):
+    monkeypatch.setenv("RIG_CONFIG", str(tmp_path / "cfg"))
+    project = _bootstrap(tmp_path, "a", "master-a")
+    os.unlink(os.path.join(vault_keys.TMP_RIG_DIR, ".key-owner"))
+    with pytest.raises(ValueError, match="Incorrect master key"):
+        unlock_data_keys(str(project), identity="tester", master_key="wrong")
+    unlock_data_keys(str(project), identity="tester", master_key="master-a")
+
+
+def test_cache_without_wraps_is_accepted(tmp_path):
+    vault_keys.materialize_data_keys("k", "k")
+    project = tmp_path / "legacy"
+    project.mkdir()
+    assert vault_keys.tmp_keys_match_project(str(project), "tester")
+    assert vault_keys.cached_keys_belong_to_project(str(project), "tester")
+
+
+def test_ensure_data_key_ignores_keys_of_another_project(tmp_path, monkeypatch):
+    from cli.encrypt import ensure_data_key
+
+    monkeypatch.setenv("RIG_CONFIG", str(tmp_path / "cfg"))
+    monkeypatch.setenv("RIG_IDENTITY", "tester")
+    project_a = _bootstrap(tmp_path, "a", "master-a")
+    key_a = read_data_key_file(vault_keys.PERSONAL_DATA_KEY_PATH)
+    _bootstrap(tmp_path, "b", "master-b")
+
+    got = ensure_data_key(
+        vault_keys.PERSONAL_DATA_KEY_PATH,
+        secret_fn=lambda _p: "master-a",
+        project_dir=str(project_a),
+    )
+    assert got == key_a
