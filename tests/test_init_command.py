@@ -1152,3 +1152,17 @@ def test_init_stores_only_the_field_git_knows(tmp_path, monkeypatch):
     stored = yaml.safe_load(_personal_vars_text(rig))
     assert stored["git_author_name"] == "Ada"
     assert "git_author_email" not in stored
+
+
+def test_init_takes_the_suggested_author_without_asking_when_not_interactive(tmp_path, monkeypatch):
+    from cli.remote_dev import _prompt_git_author, _store_git_author
+
+    monkeypatch.setattr("cli.git_author.detect_local_git_author", lambda: {"name": "Ada", "email": "ada@example.com"})
+    monkeypatch.setattr("sys.stdin", type("NoTty", (), {"isatty": lambda self: False})())
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("must not prompt"))
+
+    author = _prompt_git_author(str(tmp_path), "mlewk", None)
+    assert author == {"name": "Ada", "email": "ada@example.com"}
+    _store_git_author(str(tmp_path), "mlewk", author)
+    stored = yaml.safe_load((tmp_path / ".rig" / "vars.mlewk.yml").read_text())
+    assert stored == {"git_author_name": "Ada", "git_author_email": "ada@example.com"}

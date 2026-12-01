@@ -5183,6 +5183,7 @@ def _prompt_git_author(root: str, identity: str, input_fn=None) -> dict[str, str
     The default per field is what is already in the identity's vars, else the
     developer's local git config. With neither there is nothing to suggest, so
     the prompt is skipped and rig falls back to the identity-derived author.
+    Without a terminal (and no ``input_fn``) the suggestion is used unasked.
     """
     from cli.git_author import EMAIL_VAR, NAME_VAR, detect_local_git_author
     from cli.vault_keys import personal_vars_path, read_plain_yaml_string
@@ -5195,6 +5196,9 @@ def _prompt_git_author(root: str, identity: str, input_fn=None) -> dict[str, str
     }
     if not (suggested["name"] or suggested["email"]):
         return {"name": "", "email": ""}
+    if input_fn is None and not sys.stdin.isatty():
+        # Non-interactive (piped stdin, CI): take what is there without asking.
+        return suggested
     print("Git author for commits made on the Environment (from your local git config):")
     return {
         "name": _prompt("Git author name", suggested["name"] or None, input_fn),
