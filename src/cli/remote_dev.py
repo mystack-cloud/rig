@@ -5177,6 +5177,45 @@ class Workspace:
         return True
 
 
+def _prompt_git_author(root: str, identity: str, input_fn=None) -> dict[str, str]:
+    """Suggest the local git author for commits on the Environment.
+
+    The default per field is what is already in the identity's vars, else the
+    developer's local git config. With neither there is nothing to suggest, so
+    the prompt is skipped and rig falls back to the identity-derived author.
+    """
+    from cli.git_author import EMAIL_VAR, NAME_VAR, detect_local_git_author
+    from cli.vault_keys import personal_vars_path, read_plain_yaml_string
+
+    path = personal_vars_path(root, identity)
+    local = detect_local_git_author()
+    suggested = {
+        "name": read_plain_yaml_string(path, NAME_VAR) or local["name"],
+        "email": read_plain_yaml_string(path, EMAIL_VAR) or local["email"],
+    }
+    if not (suggested["name"] or suggested["email"]):
+        return {"name": "", "email": ""}
+    print("Git author for commits made on the Environment (from your local git config):")
+    return {
+        "name": _prompt("Git author name", suggested["name"] or None, input_fn),
+        "email": _prompt("Git author email", suggested["email"] or None, input_fn),
+    }
+
+
+def _store_git_author(root: str, identity: str, author: dict[str, str]) -> None:
+    """Write the chosen author to ``.rig/vars.<identity>.yml`` (plain text: not secret)."""
+    from cli.git_author import EMAIL_VAR, NAME_VAR
+    from cli.vault_keys import personal_vars_path, upsert_plain_yaml_string
+
+    path = personal_vars_path(root, identity)
+    for var, field in ((NAME_VAR, "name"), (EMAIL_VAR, "email")):
+        value = author.get(field, "").replace('"', "").strip()
+        if value:
+            upsert_plain_yaml_string(path, var, value)
+    if author.get("name") or author.get("email"):
+        print(f"Git author saved to {os.path.relpath(path, root)}")
+
+
 def interactive_env_init(
     start: str | None = None,
     input_fn=None,
@@ -5350,6 +5389,8 @@ def interactive_env_init(
         input_fn or input,
     )
 
+    git_author = _prompt_git_author(root, ident, input_fn)
+
     # Collect PATs before writing config so password_var can be attached on add.
     pat_assignments, default_pats = collect_repo_pats(
         selected,
@@ -5373,6 +5414,8 @@ def interactive_env_init(
         devcontainers=devcontainers,
     ):
         return False
+
+    _store_git_author(root, ident, git_author)
 
     try:
         store_repo_pats(

@@ -137,6 +137,18 @@ def _isolate_rig_config(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_local_git_author(monkeypatch):
+    """rig init suggests the developer's git author; tests must not read the real one."""
+    from cli import git_author
+
+    def none_detected() -> dict[str, str]:
+        return {"name": "", "email": ""}
+
+    none_detected.__wrapped__ = git_author.detect_local_git_author  # type: ignore[attr-defined]
+    monkeypatch.setattr(git_author, "detect_local_git_author", none_detected)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_rig_tmp_keys(tmp_path, monkeypatch):
     """
     Point ephemeral data-key paths at a per-test directory.

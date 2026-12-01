@@ -20,6 +20,7 @@ attribute the commits to somebody else.
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Callable
 from typing import Any, Optional
 
@@ -33,6 +34,27 @@ def _clean(value: Any) -> str:
     if not isinstance(value, str):
         return ""
     return " ".join(value.split())
+
+
+def detect_local_git_author() -> dict[str, str]:
+    """The developer's own ``user.name`` / ``user.email`` from local git config.
+
+    Used by ``rig init`` to suggest the author for commits made on the
+    Environment. Either field is ``""`` when git has none (or is missing).
+    """
+    found = {}
+    for field, key in (("name", "user.name"), ("email", "user.email")):
+        try:
+            result = subprocess.run(
+                ["git", "config", "--get", key],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            found[field] = _clean(result.stdout) if result.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            found[field] = ""
+    return found
 
 
 def derive_git_author(identity: str) -> dict[str, str]:
