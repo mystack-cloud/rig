@@ -67,11 +67,14 @@ def ensure_data_key(
     key. Falls back to legacy prompt-only creation when no identity wraps exist
     and ``path`` was requested explicitly.
     """
+    root = resolve_project_dir(project_dir)
     existing = read_data_key(path)
     if existing is not None:
-        return existing
+        from cli.vault_keys import cached_keys_belong_to_project
 
-    root = resolve_project_dir(project_dir)
+        # /tmp/.rig is shared across projects; ignore keys another project left.
+        if cached_keys_belong_to_project(root):
+            return existing
     # Prefer unwrapping master-key wraps when present.
     try:
         from cli.vault_keys import personal_vars_path, read_wrap_fields, resolve_identity
