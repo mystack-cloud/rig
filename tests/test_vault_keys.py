@@ -1,6 +1,7 @@
 """Tests for identity resolution and master-key data-key wraps."""
 
 import os
+import shutil
 import sys
 
 import pytest
@@ -186,17 +187,37 @@ def test_unlock_reunwraps_when_another_project_replaced_tmp_keys(tmp_path, monke
     _bootstrap(tmp_path, "b", "master-b")  # overwrites the cached keys
     assert read_data_key_file(vault_keys.PERSONAL_DATA_KEY_PATH) != key_a
 
+    # Switching back restores project A's own copy: no master-key prompt.
+    def boom(_prompt):
+        raise AssertionError("master key should not be prompted")
+
+    unlock_data_keys(str(project_a), identity="tester", secret_fn=boom)
+    assert read_data_key_file(vault_keys.PERSONAL_DATA_KEY_PATH) == key_a
+    assert vault_keys.tmp_keys_match_project(str(project_a), "tester")
+
+
+def test_unlock_reunwraps_when_project_copy_is_gone(tmp_path, monkeypatch):
+    monkeypatch.setenv("RIG_CONFIG", str(tmp_path / "cfg"))
+    project_a = _bootstrap(tmp_path, "a", "master-a")
+    key_a = read_data_key_file(vault_keys.PERSONAL_DATA_KEY_PATH)
+    _bootstrap(tmp_path, "b", "master-b")
+    shutil.rmtree(os.path.join(vault_keys.TMP_RIG_DIR, "keys"))
+
     with pytest.raises(ValueError, match="Incorrect master key"):
         unlock_data_keys(str(project_a), identity="tester", master_key="wrong")
-
     unlock_data_keys(str(project_a), identity="tester", master_key="master-a")
     assert read_data_key_file(vault_keys.PERSONAL_DATA_KEY_PATH) == key_a
+
+
+def test_restore_project_keys_without_wraps(tmp_path):
+    assert vault_keys.restore_project_keys(str(tmp_path), "tester") is False
 
 
 def test_unlock_reprompts_for_cache_without_owner(tmp_path, monkeypatch):
     monkeypatch.setenv("RIG_CONFIG", str(tmp_path / "cfg"))
     project = _bootstrap(tmp_path, "a", "master-a")
     os.unlink(os.path.join(vault_keys.TMP_RIG_DIR, ".key-owner"))
+    shutil.rmtree(os.path.join(vault_keys.TMP_RIG_DIR, "keys"))
     with pytest.raises(ValueError, match="Incorrect master key"):
         unlock_data_keys(str(project), identity="tester", master_key="wrong")
     unlock_data_keys(str(project), identity="tester", master_key="master-a")
@@ -221,7 +242,7 @@ def test_ensure_data_key_ignores_keys_of_another_project(tmp_path, monkeypatch):
 
     got = ensure_data_key(
         vault_keys.PERSONAL_DATA_KEY_PATH,
-        secret_fn=lambda _p: "master-a",
+        secret_fn=lambda _p: "unused",
         project_dir=str(project_a),
     )
     assert got == key_a

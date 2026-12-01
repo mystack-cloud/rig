@@ -175,6 +175,12 @@ def _key_owner_path() -> str:
     return os.path.join(TMP_RIG_DIR, ".key-owner")
 
 
+def _store_paths(fingerprint: str) -> tuple[str, str]:
+    """Per-project copies of the data keys, namespaced by wrap fingerprint."""
+    base = os.path.join(TMP_RIG_DIR, "keys", fingerprint)
+    return os.path.join(base, "personal"), os.path.join(base, "shared")
+
+
 def wrap_fingerprint(identity_wrap: str, shared_wrap: str) -> str:
     """Stable id of a project's key wraps (the wraps are public ciphertext)."""
     blob = f"{identity_wrap}\n{shared_wrap}"
@@ -219,6 +225,9 @@ def materialize_data_keys(
     write_data_key_file(shared_key, SHARED_DATA_KEY_PATH)
     if owner_fingerprint:
         write_data_key_file(owner_fingerprint, _key_owner_path())
+        personal_copy, shared_copy = _store_paths(owner_fingerprint)
+        write_data_key_file(identity_key, personal_copy)
+        write_data_key_file(shared_key, shared_copy)
     else:
         # Keys of unknown origin: no project with wraps may claim them.
         try:
@@ -228,6 +237,24 @@ def materialize_data_keys(
     # Keep legacy path as a copy of the identity key for older call sites.
     write_data_key_file(identity_key, DEFAULT_DATA_KEY_PATH)
     return PERSONAL_DATA_KEY_PATH, SHARED_DATA_KEY_PATH
+
+
+def restore_project_keys(project_dir: str, identity: str | None = None) -> bool:
+    """
+    Reactivate this project's cached keys after another project replaced them.
+
+    Returns True when the project's own copy existed and is now the active
+    key pair, so the master key need not be asked for again.
+    """
+    fingerprint = project_wrap_fingerprint(project_dir, identity)
+    if fingerprint is None:
+        return False
+    personal_copy, shared_copy = _store_paths(fingerprint)
+    personal, shared = read_data_key_file(personal_copy), read_data_key_file(shared_copy)
+    if not (personal and shared):
+        return False
+    materialize_data_keys(personal, shared, fingerprint)
+    return True
 
 
 def tmp_data_keys_present() -> bool:
@@ -337,6 +364,8 @@ def unlock_data_keys(
     """
     ident = resolve_identity(identity)
     if tmp_keys_match_project(project_dir, ident):
+        return PERSONAL_DATA_KEY_PATH, SHARED_DATA_KEY_PATH
+    if restore_project_keys(project_dir, ident):
         return PERSONAL_DATA_KEY_PATH, SHARED_DATA_KEY_PATH
 
     id_path = personal_vars_path(project_dir, ident)
