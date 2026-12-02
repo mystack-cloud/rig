@@ -490,8 +490,10 @@ scaffolded by an older rig still have the token-in-URL clone task in their
 with *Author identity unknown*. `authorize.yml` sets `user.name` / `user.email`
 (global) from `rig_git_author_name` / `rig_git_author_email`, which rig derives
 from your identity: the identity as the name and `<identity>@rig.local` as the
-email. Set `git_author_name` / `git_author_email` in `.rig/vars.yml`, or in your
-personal `.rig/vars.{identity}.yml`, to use a real name and a GitHub-linked
+email. `rig init` suggests your local `git config user.name` / `user.email` and
+stores your answer as `git_author_name` / `git_author_email` in your personal
+`.rig/vars.{identity}.yml` (skipped when git has neither). You can also set them
+by hand in `.rig/vars.yml` or that file, to use a real name and a GitHub-linked
 email (the derived `rig.local` address is deliberately not a
 `users.noreply.github.com` one, which GitHub would attribute to whoever owns
 that handle).

@@ -1027,7 +1027,7 @@ def _init_with_devcontainer(tmp_path, *extra_answers, existing_flag=None):
 
     def ask(prompt):
         asked.append(prompt)
-        return next(answers)
+        return next(answers, "")
 
     assert interactive_env_init(
         str(api),
@@ -1067,7 +1067,7 @@ def test_init_without_dev_containers_asks_nothing_and_leaves_the_flag_unset(tmp_
 
     def ask(prompt):
         asked.append(prompt)
-        return next(answers)
+        return next(answers, "")
 
     assert interactive_env_init(
         str(api),
@@ -1079,3 +1079,90 @@ def test_init_without_dev_containers_asks_nothing_and_leaves_the_flag_unset(tmp_
     manifest = yaml.safe_load((api / "rig.yml").read_text())
     assert "devcontainers" not in manifest["editor"]
     assert not any("Dev Container" in prompt for prompt in asked)
+
+
+def _init_with_author(tmp_path, monkeypatch, local, *prompts):
+    """Run init in a fresh repo; ``prompts`` answer the git author questions."""
+    rig = tmp_path / "mystack" / "rig"
+    if not rig.exists():
+        _git_init(rig, "https://github.com/mystack-cloud/rig.git")
+    data_key = tmp_path / "data-key"
+    data_key.write_text("vault-pass\n")
+    monkeypatch.setattr("cli.git_author.detect_local_git_author", lambda: local)
+    asked: list[str] = []
+    rerun = bool(list((rig / ".rig").glob("vars.*.yml")))  # identity already bootstrapped: no identity prompt
+    answers = iter(("all", "rig", "", "", *prompts)) if rerun else _answers("all", "rig", "", "", *prompts)
+
+    def ask(prompt):
+        asked.append(prompt)
+        return next(answers, "")
+
+    assert interactive_env_init(
+        str(rig),
+        input_fn=ask,
+        secret_fn=_secrets(),
+        config_path=str(tmp_path / "rig-config"),
+        data_key_path=str(data_key),
+    )
+    return rig, asked
+
+
+def test_init_suggests_the_local_git_author_and_stores_it(tmp_path, monkeypatch):
+    local = {"name": "Ada Lovelace", "email": "ada@example.com"}
+    rig, asked = _init_with_author(tmp_path, monkeypatch, local, "", "")  # accept both
+
+    assert any("Git author name [Ada Lovelace]" in a for a in asked)
+    assert any("Git author email [ada@example.com]" in a for a in asked)
+    stored = yaml.safe_load(_personal_vars_text(rig))
+    assert stored["git_author_name"] == "Ada Lovelace"
+    assert stored["git_author_email"] == "ada@example.com"
+    assert "git_author" not in (rig / ".rig" / "vars.yml").read_text()
+
+
+def test_init_lets_the_developer_override_the_suggested_author(tmp_path, monkeypatch):
+    local = {"name": "Ada Lovelace", "email": "ada@home.example"}
+    rig, _ = _init_with_author(tmp_path, monkeypatch, local, "Ada L", "ada@work.example")
+
+    stored = yaml.safe_load(_personal_vars_text(rig))
+    assert stored["git_author_name"] == "Ada L"
+    assert stored["git_author_email"] == "ada@work.example"
+
+
+def test_init_keeps_the_author_already_stored_for_the_identity(tmp_path, monkeypatch):
+    first, _ = _init_with_author(tmp_path, monkeypatch, {"name": "Ada", "email": "ada@old.example"}, "", "")
+    again, asked = _init_with_author(
+        tmp_path, monkeypatch, {"name": "Someone Else", "email": "else@new.example"}, "", ""
+    )
+
+    assert again == first
+    assert any("Git author name [Ada]" in a for a in asked)
+    assert yaml.load(_personal_vars_text(again), Loader=_VarsLoader)["git_author_email"] == "ada@old.example"
+
+
+def test_init_skips_the_author_prompt_when_git_has_none(tmp_path, monkeypatch):
+    rig, asked = _init_with_author(tmp_path, monkeypatch, {"name": "", "email": ""})
+
+    assert not any("Git author" in a for a in asked)
+    assert "git_author" not in _personal_vars_text(rig)
+
+
+def test_init_stores_only_the_field_git_knows(tmp_path, monkeypatch):
+    rig, _ = _init_with_author(tmp_path, monkeypatch, {"name": "Ada", "email": ""}, "", "")
+
+    stored = yaml.safe_load(_personal_vars_text(rig))
+    assert stored["git_author_name"] == "Ada"
+    assert "git_author_email" not in stored
+
+
+def test_init_takes_the_suggested_author_without_asking_when_not_interactive(tmp_path, monkeypatch):
+    from cli.remote_dev import _prompt_git_author, _store_git_author
+
+    monkeypatch.setattr("cli.git_author.detect_local_git_author", lambda: {"name": "Ada", "email": "ada@example.com"})
+    monkeypatch.setattr("sys.stdin", type("NoTty", (), {"isatty": lambda self: False})())
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("must not prompt"))
+
+    author = _prompt_git_author(str(tmp_path), "mlewk", None)
+    assert author == {"name": "Ada", "email": "ada@example.com"}
+    _store_git_author(str(tmp_path), "mlewk", author)
+    stored = yaml.safe_load((tmp_path / ".rig" / "vars.mlewk.yml").read_text())
+    assert stored == {"git_author_name": "Ada", "git_author_email": "ada@example.com"}

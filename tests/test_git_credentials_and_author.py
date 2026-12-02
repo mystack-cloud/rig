@@ -381,3 +381,32 @@ def test_agent_launch_exports_the_token_to_the_agent_process(tmp_path):
     cmd = cmd.replace("mkdir -p /workspace && cd /workspace && exec claude", 'printf "%s" "$GH_TOKEN"')
     out = subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, check=True).stdout
     assert out == "ghp_agent"
+
+
+def test_detect_local_git_author_reads_the_global_git_config(tmp_path, monkeypatch):
+    from cli import git_author
+
+    config = tmp_path / "gitconfig"
+    config.write_text("[user]\n\tname = Ada  Lovelace\n\temail = ada@example.com\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    real = git_author.detect_local_git_author.__wrapped__
+    assert real() == {"name": "Ada Lovelace", "email": "ada@example.com"}
+
+
+def test_detect_local_git_author_is_empty_without_git_config(tmp_path, monkeypatch):
+    from cli import git_author
+
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "missing"))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    assert git_author.detect_local_git_author.__wrapped__() == {"name": "", "email": ""}
+
+
+def test_detect_local_git_author_survives_a_missing_git_binary(monkeypatch):
+    from cli import git_author
+
+    def boom(*_a, **_k):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(git_author.subprocess, "run", boom)
+    assert git_author.detect_local_git_author.__wrapped__() == {"name": "", "email": ""}

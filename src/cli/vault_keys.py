@@ -279,6 +279,16 @@ def read_wrap_fields(identity_vars_path: str) -> dict:
     return found
 
 
+def read_plain_yaml_string(path: str, name: str) -> str:
+    """A top-level scalar string from a YAML vars file ("" if absent); vaults stay untouched."""
+    if not os.path.exists(path):
+        return ""
+    with open(path, encoding="utf-8") as handle:
+        content = handle.read()
+    match = re.search(rf"^{re.escape(name)}:[ \t]*[\"']?([^\"'\n]*?)[\"']?[ \t]*$", content, re.MULTILINE)
+    return match.group(1).strip() if match else ""
+
+
 def upsert_plain_yaml_string(path: str, name: str, value: str) -> None:
     """Insert or replace a top-level scalar string in a YAML vars file."""
     directory = os.path.dirname(path)
