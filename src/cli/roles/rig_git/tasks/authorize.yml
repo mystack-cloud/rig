@@ -48,7 +48,9 @@
               {% endif %}
           no_log: true
         # PATs stored per Repo (password_var, e.g. <project>_git_pat): one
-        # "host user token" line each, for the credential helper below.
+        # "host path user token" line each, for the credential helper below.
+        # path is the Repo's group/project ("-" matches every Repo on the host),
+        # so two Repos on one host can carry different tokens.
         - name: Write the per-repo token file (workspace user only)
           copy:
             dest: /home/{{ rig_user }}/.config/rig/git-hosts
@@ -58,7 +60,7 @@
               {% for t in rig_git_repo_tokens | default([]) %}
               {% set _tok = lookup('vars', t.var, default='') %}
               {% if _tok | length > 0 %}
-              {{ t.host }} {{ t.user }} {{ _tok }}
+              {{ t.host }} {{ t.path | default('-', true) }} {{ t.user }} {{ _tok }}
               {% endif %}
               {% endfor %}
           no_log: true
@@ -83,19 +85,32 @@
               # the workspace user (and root) can read it; anyone else gets no answer.
               [ "$1" = get ] || exit 0
               host=""
+              path=""
               while IFS='=' read -r key value; do
                 [ -z "$key" ] && break
                 [ "$key" = host ] && host="$value"
+                [ "$key" = path ] && path="$value"
               done
-              # A token stored for this exact host (per-Repo password_var) wins.
+              # A token stored for this Repo (per-Repo password_var) wins, then a
+              # host-wide one ("-" path); otherwise the provider token below.
+              # git only sends path= when credential.useHttpPath is true.
+              repo=$(printf '%s' "$path" | tr 'A-Z' 'a-z')
+              repo="${repo#/}"; repo="${repo%/}"; repo="${repo%.git}"
               hosts=/home/{{ rig_user }}/.config/rig/git-hosts
               if [ -r "$hosts" ]; then
-                while read -r h u p; do
-                  if [ "$h" = "$host" ] && [ -n "$p" ]; then
+                anyhost=""
+                while read -r h rp u p; do
+                  [ "$h" = "$host" ] && [ -n "$p" ] || continue
+                  if [ "$rp" = "$repo" ] && [ -n "$repo" ]; then
                     printf 'username=%s\npassword=%s\n' "$u" "$p"
                     exit 0
                   fi
+                  if [ "$rp" = "-" ] && [ -z "$anyhost" ]; then anyhost="$u $p"; fi
                 done < "$hosts"
+                if [ -n "$anyhost" ]; then
+                  printf 'username=%s\npassword=%s\n' "${anyhost%% *}" "${anyhost#* }"
+                  exit 0
+                fi
               fi
               [ -r /home/{{ rig_user }}/.config/rig/git-provider.env ] || exit 0
               . /home/{{ rig_user }}/.config/rig/git-provider.env
@@ -109,5 +124,11 @@
         - name: Use the helper for every git HTTPS operation
           command:
             argv: ["git", "config", "--system", "credential.helper", "/usr/local/bin/rig-git-credential"]
+          changed_when: false
+        # Without this git sends only the host, so two Repos on one host would
+        # share a token.
+        - name: Send the repo path with every git credential lookup
+          command:
+            argv: ["git", "config", "--system", "credential.useHttpPath", "true"]
           changed_when: false
       tags: [rig_git_provider_tokens, credentials, git]
