@@ -715,7 +715,7 @@ def build_rig_ansible_vars(
 
 
 def git_repo_token_vars(project: Any) -> list[dict[str, str]]:
-    """``{host, user, var}`` for each HTTPS clone Repo that has its own ``password_var``.
+    """``{host, path, user, var}`` for each HTTPS clone Repo that has its own ``password_var``.
 
     Only the variable *name* is passed on; authorize resolves the secret, so a
     PAT stored per Repo (``<project>_git_pat``) reaches the VM's git credential
@@ -723,7 +723,7 @@ def git_repo_token_vars(project: Any) -> list[dict[str, str]]:
     """
     if project is None:
         return []
-    from cli.encrypt import _git_host, detect_git_provider
+    from cli.encrypt import _git_host, detect_git_provider, git_repo_path
 
     found: list[dict[str, str]] = []
     for item in (project.get_vars("git") or {}).get("clone_repos") or []:
@@ -734,7 +734,7 @@ def git_repo_token_vars(project: Any) -> list[dict[str, str]]:
         if not (repo.startswith("https://") and var and host):
             continue
         user = "x-access-token" if detect_git_provider(repo) == "github" else "oauth2"
-        entry = {"host": host, "user": user, "var": var}
+        entry = {"host": host, "path": git_repo_path(repo), "user": user, "var": var}
         if entry not in found:
             found.append(entry)
     return found

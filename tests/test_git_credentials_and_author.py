@@ -219,10 +219,11 @@ def _helper_script(tmp_path):
     return script, token_file
 
 
-def _ask(script, op, host):
+def _ask(script, op, host, path=None):
+    extra = f"path={path}\n" if path is not None else ""
     return subprocess.run(
         [str(script), op],
-        input=f"protocol=https\nhost={host}\n\n",
+        input=f"protocol=https\nhost={host}\n{extra}\n",
         capture_output=True,
         text=True,
         check=True,
@@ -251,7 +252,7 @@ def test_helper_stays_silent_when_it_has_nothing_to_say(tmp_path):
 def test_helper_serves_a_per_repo_token_for_its_host(tmp_path):
     """A PAT stored per Repo (password_var) answers git pull, even on a host rig can't classify."""
     script, token_file = _helper_script(tmp_path)
-    (tmp_path / "git-hosts").write_text("git.corp.example oauth2 glpat-repo\ngitlab.com oauth2 glpat-own\n")
+    (tmp_path / "git-hosts").write_text("git.corp.example - oauth2 glpat-repo\ngitlab.com - oauth2 glpat-own\n")
     token_file.write_text("GITLAB_TOKEN=glpat-default\n")
 
     assert _ask(script, "get", "git.corp.example") == "username=oauth2\npassword=glpat-repo\n"
@@ -261,7 +262,7 @@ def test_helper_serves_a_per_repo_token_for_its_host(tmp_path):
 
 def test_helper_without_provider_file_still_serves_per_repo_token(tmp_path):
     script, _token_file = _helper_script(tmp_path)
-    (tmp_path / "git-hosts").write_text("gitlab.com oauth2 glpat-own\n")
+    (tmp_path / "git-hosts").write_text("gitlab.com - oauth2 glpat-own\n")
 
     assert _ask(script, "get", "gitlab.com") == "username=oauth2\npassword=glpat-own\n"
 
@@ -277,11 +278,11 @@ def test_authorize_writes_per_repo_tokens_from_their_vars():
     rendered = template.render(
         lookup=lambda _kind, name, default="": secrets.get(name, default),
         rig_git_repo_tokens=[
-            {"host": "gitlab.com", "user": "oauth2", "var": "p_git_pat"},
-            {"host": "x.example", "user": "oauth2", "var": "unset"},
+            {"host": "gitlab.com", "path": "g/p", "user": "oauth2", "var": "p_git_pat"},
+            {"host": "x.example", "path": "g/q", "user": "oauth2", "var": "unset"},
         ],
     )
-    assert [ln for ln in rendered.splitlines() if ln.strip()][1:] == ["gitlab.com oauth2 glpat-1"]
+    assert [ln for ln in rendered.splitlines() if ln.strip()][1:] == ["gitlab.com g/p oauth2 glpat-1"]
     assert next(t for t in _authorize_tasks() if t["name"] == "Provider tokens for git, gh and glab")["when"].count(
         "rig_git_repo_tokens"
     )
@@ -300,7 +301,7 @@ def test_token_files_are_never_empty_when_no_token_is_set():
             lookup=lambda _kind, _name, default="": default,
             _rig_gh_token="",
             _rig_gl_token="",
-            rig_git_repo_tokens=[{"host": "gitlab.com", "user": "oauth2", "var": "p_git_pat"}],
+            rig_git_repo_tokens=[{"host": "gitlab.com", "path": "g/p", "user": "oauth2", "var": "p_git_pat"}],
         )
         assert rendered.strip() == "# managed by rig"
 
@@ -324,11 +325,56 @@ def test_git_repo_token_vars_lists_https_repos_with_their_own_password_var():
             }
 
     assert git_repo_token_vars(Project()) == [
-        {"host": "gitlab.com", "user": "oauth2", "var": "a_git_pat"},
-        {"host": "github.com", "user": "x-access-token", "var": "b_git_pat"},
-        {"host": "git.corp.example", "user": "oauth2", "var": "c_git_pat"},
+        {"host": "gitlab.com", "path": "o/a", "user": "oauth2", "var": "a_git_pat"},
+        {"host": "gitlab.com", "path": "o/a2", "user": "oauth2", "var": "a_git_pat"},
+        {"host": "github.com", "path": "o/b", "user": "x-access-token", "var": "b_git_pat"},
+        {"host": "git.corp.example", "path": "o/c", "user": "oauth2", "var": "c_git_pat"},
     ]
     assert git_repo_token_vars(None) == []
+
+
+def test_helper_serves_a_different_token_per_repo_on_one_host(tmp_path):
+    """Three Repos on one GitLab host, one token each; the provider token covers the rest."""
+    script, token_file = _helper_script(tmp_path)
+    (tmp_path / "git-hosts").write_text(
+        "gitlab.boxine.de grp/one oauth2 tok-1055\n"
+        "gitlab.boxine.de grp/two oauth2 tok-2000\n"
+        "gitlab.boxine.de grp/three oauth2 tok-3000\n"
+    )
+    token_file.write_text("GITLAB_TOKEN=tok-1127\n")
+    host = "gitlab.boxine.de"
+
+    assert _ask(script, "get", host, "grp/one.git") == "username=oauth2\npassword=tok-1055\n"
+    assert _ask(script, "get", host, "grp/two.git") == "username=oauth2\npassword=tok-2000\n"
+    assert _ask(script, "get", host, "Grp/Three") == "username=oauth2\npassword=tok-3000\n"
+    # No entry for this Repo: the provider token, not the first match on the host.
+    assert _ask(script, "get", host, "grp/review-agent.git") == "username=oauth2\npassword=tok-1127\n"
+    # git without useHttpPath sends no path: same fallback.
+    assert _ask(script, "get", host) == "username=oauth2\npassword=tok-1127\n"
+
+
+def test_helper_prefers_the_repo_token_over_a_host_wide_one(tmp_path):
+    script, token_file = _helper_script(tmp_path)
+    (tmp_path / "git-hosts").write_text("h.example - oauth2 tok-host\nh.example g/p oauth2 tok-repo\n")
+    token_file.write_text("GITLAB_TOKEN=tok-provider\n")
+
+    assert _ask(script, "get", "h.example", "g/p.git") == "username=oauth2\npassword=tok-repo\n"
+    assert _ask(script, "get", "h.example", "g/other.git") == "username=oauth2\npassword=tok-host\n"
+
+
+def test_authorize_sends_the_repo_path_to_the_helper():
+    block = _provider_block()
+    task = next(t for t in block if t["name"].startswith("Send the repo path"))
+    assert task["command"]["argv"] == ["git", "config", "--system", "credential.useHttpPath", "true"]
+
+
+def test_git_repo_path_normalises_clone_urls():
+    from cli.encrypt import git_repo_path
+
+    assert git_repo_path("https://gitlab.com/Grp/Proj.git") == "grp/proj"
+    assert git_repo_path("https://user@gitlab.com/grp/sub/proj/") == "grp/sub/proj"
+    assert git_repo_path("git@gitlab.com:grp/proj.git") == ""
+    assert git_repo_path("") == ""
 
 
 def test_helper_works_through_real_git(tmp_path):
@@ -353,6 +399,40 @@ def test_helper_works_through_real_git(tmp_path):
     ).stdout
     assert "username=x-access-token" in out
     assert "password=ghp_abc" in out
+
+
+def test_real_git_picks_the_token_for_each_repo_url(tmp_path):
+    """With credential.useHttpPath, git passes the repo path and each URL gets its own token."""
+    script, token_file = _helper_script(tmp_path)
+    (tmp_path / "git-hosts").write_text(
+        "gitlab.example grp/one oauth2 tok-one\ngitlab.example grp/two oauth2 tok-two\n"
+    )
+    token_file.write_text("GITLAB_TOKEN=tok-provider\n")
+    env = {
+        **os.environ,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_KEY_0": "credential.helper",
+        "GIT_CONFIG_VALUE_0": str(script),
+        "GIT_CONFIG_KEY_1": "credential.useHttpPath",
+        "GIT_CONFIG_VALUE_1": "true",
+    }
+
+    def fill(url):
+        return subprocess.run(
+            ["git", "credential", "fill"],
+            input=f"url={url}\n\n",
+            capture_output=True,
+            text=True,
+            env=env,
+            check=True,
+        ).stdout
+
+    assert "password=tok-one" in fill("https://gitlab.example/grp/one.git")
+    assert "password=tok-two" in fill("https://gitlab.example/grp/two.git")
+    assert "password=tok-provider" in fill("https://gitlab.example/grp/other.git")
 
 
 # --- the agent's non-login shell must get the tokens too ------------------------

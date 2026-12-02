@@ -410,6 +410,17 @@ def _git_host(url: str) -> str:
     return match.group(1) if match else ""
 
 
+def git_repo_path(url: str) -> str:
+    """Lower-cased ``group/project`` of an https:// remote ("" if there is none).
+
+    The leading slash and a trailing ``.git`` are dropped, matching how the
+    credential helper normalises the ``path`` git sends it.
+    """
+    match = re.match(r"^[a-z+]+://(?:[^@/]+@)?[^/]+/(.*)$", (url or "").strip().lower())
+    path = match.group(1).strip("/") if match else ""
+    return path[: -len(".git")] if path.endswith(".git") else path
+
+
 def detect_git_provider(url: str) -> str | None:
     """Return 'github' or 'gitlab' for a remote URL.
 
