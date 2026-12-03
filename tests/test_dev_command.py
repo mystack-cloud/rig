@@ -14,6 +14,7 @@ from cli.remote_dev import (
     RemoteDevEnvironment,
     remote_workspace_path,
 )
+from cli.ssh_keys import ssh_key_path
 
 
 def test_remote_workspace_path_helpers():
@@ -44,7 +45,7 @@ def test_ensure_ssh_config_host_upserts_block(tmp_path):
     text = open(config_path, encoding="utf-8").read()
     assert "Host rig-dev-ssh1" in text
     assert "HostName 203.0.113.50" in text
-    assert f"IdentityFile /tmp/{env.ssh_key_name}" in text
+    assert f"IdentityFile {ssh_key_path(env.ssh_key_name)}" in text
 
     env.vm_ip = "203.0.113.51"
     env.ensure_ssh_config_host(ssh_config_path=config_path)

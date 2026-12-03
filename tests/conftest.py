@@ -175,3 +175,9 @@ def _isolate_rig_tmp_keys(tmp_path, monkeypatch):
         monkeypatch.setattr(encrypt_mod, "DEFAULT_DATA_KEY_PATH", legacy)
     except ImportError:
         pass
+
+
+@pytest.fixture(autouse=True)
+def _isolate_rig_state_dir(tmp_path, monkeypatch):
+    """Keep workspace SSH keys out of the developer's real ~/.local/state/rig."""
+    monkeypatch.setenv("RIG_STATE_DIR", str(tmp_path / "rig-state"))

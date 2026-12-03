@@ -372,7 +372,7 @@ Playbooks load `.rig/vars.yml` then `.rig/vars.{identity}.yml` (personal wins), 
 | `rig_boot_source` | `base` \| `system` \| `workspace` |
 | `rig_action` | `create` \| `apply` \| `destroy` (`rig delete` still sets `destroy`) |
 | `rig_project_dir` | Local project path |
-| `rig_ssh_key_name` / `rig_ssh_key_path` | Local key under `/tmp` |
+| `rig_ssh_key_name` / `rig_ssh_key_path` | Local key under `~/.local/state/rig/keys` |
 | `rig_firewall_name` | Firewall resource name |
 | `rig_repos` | `[{name, url, path}, …]` (no secrets) |
 | `rig_git_providers` | e.g. `github`, `gitlab` |
@@ -416,7 +416,7 @@ See `docs/adr/0002-outputs-as-separate-object-via-file-handoff.md`.
 | Personal master key | Prompted on init/unlock; **never stored**. Unwraps data keys from `vars.{identity}.yml`. |
 | `rig_identity_data_key` / `rig_shared_data_key` | Master-key wraps inside `vars.{identity}.yml` (committed). |
 | `/tmp/.rig/.personal-data-key` / `.shared-data-key` | Materialized Ansible vault passwords after unlock (tmpfs). |
-| `/tmp/<env>-key` | Per-env SSH private key (attach / apply / delete finalizers). |
+| `~/.local/state/rig/keys/<env>-key` | Per-env SSH private key (attach / apply / delete finalizers). Survives reboot; `RIG_STATE_DIR` or `XDG_STATE_HOME` relocates it. A key left in the old `/tmp/<env>-key` is still used. |
 
 ### State backend: Hetzner Object Storage or Cloudflare R2
 
