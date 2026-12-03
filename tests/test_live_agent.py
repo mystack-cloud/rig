@@ -625,3 +625,14 @@ def test_authorize_hands_live_agent_state_and_log_dirs_to_the_workspace_user():
     task = next(t for t in play["tasks"] if t.get("name", "").startswith("Let the workspace user write live-agent"))
     assert task["file"]["owner"] == "{{ rig_user }}"
     assert task["loop"] == [la.STATE_DIR, la.LOG_DIR]
+
+
+def test_ctrl_backslash_detaches_without_the_prefix():
+    conf = open(CONF).read()
+    assert "bind -n 'C-\\' detach-client" in conf
+
+
+def test_attach_reloads_the_config_into_a_running_server():
+    lines = la.attach_script("claude", "exec claude").splitlines()
+    assert lines[-2].startswith("tmux -L rig") and "source-file /etc/rig/tmux.conf" in lines[-2]
+    assert lines[-1].startswith("exec tmux")

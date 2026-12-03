@@ -134,7 +134,10 @@ def attach_script(agent: str, launch_cmd: str, **kwargs: object) -> str:
     socket = str(kwargs.get("socket", TMUX_SOCKET))
     conf = str(kwargs.get("conf", TMUX_CONF))
     body = ensure_session_script(agent, launch_cmd, **kwargs)  # type: ignore[arg-type]
-    return f'{body}\nexec {_tmux(socket, conf)} attach-session -t "{session_name(agent)}"'
+    tmux = _tmux(socket, conf)
+    # -f is read only when the server starts; reload so a running agent gets the current keys.
+    reload = f"{tmux} source-file {shlex.quote(conf)} 2>/dev/null || true"
+    return f'{body}\n{reload}\nexec {tmux} attach-session -t "{session_name(agent)}"'
 
 
 def verify_started_script(
