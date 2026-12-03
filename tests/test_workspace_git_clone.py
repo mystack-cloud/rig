@@ -15,6 +15,8 @@ import uuid
 
 import pytest
 
+from cli.ssh_keys import ssh_key_path as ssh_key_path_for
+
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
@@ -157,7 +159,7 @@ class TestWorkspaceGitClone:
         try:
             ansible_manager = AnsibleManager(project_config)
             ansible_manager.configure(test_workspace_dir)
-            ssh_key_path = f"/tmp/{env.ssh_key_name}"
+            ssh_key_path = ssh_key_path_for(env.ssh_key_name)
             ansible_manager.setup_inventory(vm_ip=env.vm_ip, ssh_key_path=ssh_key_path, username="root")
             ansible_manager.setup_playbook(custom_tasks=_clone_tasks())
             assert os.path.exists(ansible_manager.playbook_path)
@@ -246,7 +248,7 @@ class TestGitAuthentication:
         try:
             ansible_manager = AnsibleManager(project_config)
             ansible_manager.configure(test_workspace_dir)
-            ssh_key_path = f"/tmp/{env.ssh_key_name}"
+            ssh_key_path = ssh_key_path_for(env.ssh_key_name)
             ansible_manager.setup_inventory(vm_ip=env.vm_ip, ssh_key_path=ssh_key_path, username="root")
             ansible_manager.setup_playbook(custom_tasks=_clone_tasks())
             playbook_ok = ansible_manager.run_playbook(

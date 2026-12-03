@@ -20,6 +20,8 @@ import requests
 
 from cli import log as log
 from cli.live_agent import ASSETS_DIR, LiveAgent
+from cli.ssh_keys import new_ssh_key_path
+from cli.ssh_keys import ssh_key_path as _ssh_key_path
 from cli.state_bucket import StateBucketError
 from cli.workspace_user import workspace_home, workspace_user  # (ADR 0006)
 
@@ -663,7 +665,7 @@ def build_rig_ansible_vars(
 
     workspace_name = cfg.get("name") or (env.name if env else "")
     ssh_key_name = (env.ssh_key_name if env else None) or ""
-    ssh_key_path = f"/tmp/{ssh_key_name}" if ssh_key_name else ""
+    ssh_key_path = _ssh_key_path(ssh_key_name) if ssh_key_name else ""
     installed_agents, default_agent = configured_agents(project)
 
     vars_out: dict[str, Any] = {
@@ -2076,7 +2078,7 @@ class RemoteDevEnvironment:
 
     def generate_ssh_keys(self):
         """Generate an SSH key pair that can actually log in to the VM."""
-        key_path = f"/tmp/{self.ssh_key_name}"
+        key_path = new_ssh_key_path(self.ssh_key_name)
         try:
             for path in (key_path, f"{key_path}.pub"):
                 if os.path.exists(path):
@@ -2150,7 +2152,7 @@ class RemoteDevEnvironment:
         details["connection"] = {
             "host": details["ip"],
             "user": self.work_user,
-            "ssh_key_path": f"/tmp/{self.ssh_key_name}",
+            "ssh_key_path": _ssh_key_path(self.ssh_key_name),
         }
         if details.get("status") == "running":
             live = self.live_agents(connect_timeout=5)
@@ -2282,7 +2284,7 @@ class RemoteDevEnvironment:
 
         log.debug("Waiting for SSH")
         self.vm_ip = self.manager.get_vm_ip(str(self.vm_id))
-        identity_file = f"/tmp/{self.ssh_key_name}"
+        identity_file = _ssh_key_path(self.ssh_key_name)
         if self.vm_ip and self.manager.wait_for_ssh(self.vm_ip, timeout=300, identity_file=identity_file):
             log.debug("SSH available at %s", self.vm_ip)
         else:
@@ -2426,7 +2428,7 @@ class RemoteDevEnvironment:
         except Exception as exc:
             log.warning("Could not ensure vscode_browser_password: %s", exc)
 
-        ssh_key_path = f"/tmp/{self.ssh_key_name}"
+        ssh_key_path = _ssh_key_path(self.ssh_key_name)
         if not os.path.exists(ssh_key_path):
             log.error("SSH private key not found at %s", ssh_key_path)
             return False
@@ -2787,7 +2789,7 @@ class RemoteDevEnvironment:
             log.debug("Skipping destroy playbooks (no VM IP)")
             return False
 
-        ssh_key_path = f"/tmp/{self.ssh_key_name}"
+        ssh_key_path = _ssh_key_path(self.ssh_key_name)
         if not os.path.exists(ssh_key_path):
             log.warning(
                 "Skipping destroy playbooks (SSH key missing at %s)",
@@ -2883,8 +2885,8 @@ class RemoteDevEnvironment:
         self.manager._delete_state(self.name)
 
         log.debug("Cleaning up local SSH keys and config host")
-        subprocess.run(["rm", "-f", f"/tmp/{self.ssh_key_name}"], capture_output=True)
-        subprocess.run(["rm", "-f", f"/tmp/{self.ssh_key_name}.pub"], capture_output=True)
+        for key_file in {_ssh_key_path(self.ssh_key_name), f"/tmp/{self.ssh_key_name}"}:
+            subprocess.run(["rm", "-f", key_file, f"{key_file}.pub"], capture_output=True)
         try:
             self.remove_ssh_config_host()
         except OSError:
@@ -2894,7 +2896,7 @@ class RemoteDevEnvironment:
         """Get information needed to connect to the VM"""
         return {
             "vm_ip": self.vm_ip,
-            "ssh_key_path": f"/tmp/{self.ssh_key_name}",
+            "ssh_key_path": _ssh_key_path(self.ssh_key_name),
             "username": "root",  # Hetzner uses root by default for Ubuntu
             "vm_name": self.vm_name,
             "region": self.region,
@@ -3014,7 +3016,7 @@ class RemoteDevEnvironment:
         print(f"\n=== Installing {agent_type} agent on remote VM ===")
 
         # SSH key path
-        ssh_key_path = f"/tmp/{self.ssh_key_name}"
+        ssh_key_path = _ssh_key_path(self.ssh_key_name)
 
         # Agent installation script
         install_script = f"""
@@ -3229,7 +3231,7 @@ echo "Agent installation complete!"
             project.load()
             _installed, agent_type = configured_agents(project)
 
-        ssh_key_path = f"/tmp/{self.ssh_key_name}"
+        ssh_key_path = _ssh_key_path(self.ssh_key_name)
         remote_cmd = self.agent_remote_command(agent_type, extra_args=agent_args, home=self.work_home)
         if persist:
             from cli.agents import normalize_agent_type
@@ -3281,7 +3283,7 @@ echo "Agent installation complete!"
         self, remote_cmd: str, *, tty: bool, connect_timeout: int | None = None, user: str | None = None
     ) -> list[str]:
         """SSH argv as the workspace user (or ``user``). ``tty`` allocates a terminal; otherwise the call is batch-mode."""
-        ssh_key_path = f"/tmp/{self.ssh_key_name}"
+        ssh_key_path = _ssh_key_path(self.ssh_key_name)
         cmd = ["ssh"]
         if tty:
             cmd.append("-tt")
@@ -3357,7 +3359,7 @@ echo "Agent installation complete!"
         """Live agents on the VM, or None when the VM cannot be reached."""
         from cli.live_agent import list_script, parse_live_agents
 
-        if not self.vm_ip or not self.ssh_key_name or not os.path.exists(f"/tmp/{self.ssh_key_name}"):
+        if not self.vm_ip or not self.ssh_key_name or not os.path.exists(_ssh_key_path(self.ssh_key_name)):
             return None
         try:
             result = self.run_remote(list_script(), timeout=connect_timeout + 15, connect_timeout=connect_timeout)
@@ -3426,7 +3428,7 @@ echo "Agent installation complete!"
             remote_cmd = f"mkdir -p {REMOTE_WORKSPACE_ROOT} && cd {REMOTE_WORKSPACE_ROOT} && exec bash -l"
         ssh_cmd = self._interactive_ssh_command(remote_cmd)
         log.info("Connecting to %s", self.name)
-        log.debug("SSH key=%s", f"/tmp/{self.ssh_key_name}")
+        log.debug("SSH key=%s", _ssh_key_path(self.ssh_key_name))
         log.debug("Remote command=%s", remote_cmd)
 
         session_log = os.path.join("/tmp/.rig", f"ssh-{self.name}.log")
@@ -3491,7 +3493,7 @@ echo "Agent installation complete!"
             raise RuntimeError("VM IP and SSH key are required for SSH config")
 
         alias = self.ssh_host_alias()
-        key_path = f"/tmp/{self.ssh_key_name}"
+        key_path = _ssh_key_path(self.ssh_key_name)
         config_path = os.path.expanduser(ssh_config_path or "~/.ssh/config")
         os.makedirs(os.path.dirname(config_path), mode=0o700, exist_ok=True)
 
@@ -3622,7 +3624,7 @@ echo "Agent installation complete!"
             log.error("VM not ready for VS Code")
             return 1
 
-        ssh_key_path = f"/tmp/{self.ssh_key_name}"
+        ssh_key_path = _ssh_key_path(self.ssh_key_name)
         if not os.path.exists(ssh_key_path):
             log.error("SSH private key not found at %s", ssh_key_path)
             log.error("Re-run create on this machine, or restore the key before opening VS Code")
@@ -3711,7 +3713,7 @@ echo "Agent installation complete!"
         installed_agents, agent_type = configured_agents(project)
         return {
             "vm_ip": self.vm_ip,
-            "ssh_key_path": f"/tmp/{self.ssh_key_name}",
+            "ssh_key_path": _ssh_key_path(self.ssh_key_name),
             "agent_type": agent_type,
             "agent_types": installed_agents,
             "remote_command": self.agent_remote_command(agent_type, home=self.work_home),

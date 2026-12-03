@@ -41,6 +41,7 @@ from cli.remote_dev import (  # noqa: E402
     resolve_firewall_mode,
     resolve_init_context,
 )
+from cli.ssh_keys import ssh_key_path
 
 
 def _mock_response(
@@ -647,7 +648,7 @@ class TestRemoteDevEnvironmentCoverage:
 
     def test_generate_ssh_keys_paths(self, tmp_path, monkeypatch):
         env = RemoteDevEnvironment(name="gkeys")
-        key_path = f"/tmp/{env.ssh_key_name}"
+        key_path = ssh_key_path(env.ssh_key_name)
 
         class Ret:
             returncode = 0

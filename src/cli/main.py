@@ -44,6 +44,7 @@ from cli.remote_dev import (
     interactive_env_init,
     normalize_cloud_provider,
 )
+from cli.ssh_keys import ssh_key_path as ssh_key_path_for
 from cli.storage import StorageManager
 
 
@@ -226,7 +227,7 @@ def _cmd_attach(args: argparse.Namespace) -> int:
             log.error("Could not resolve environment '%s' (no VM IP found)", name)
             return 1
 
-        ssh_key_path = f"/tmp/{env.ssh_key_name}"
+        ssh_key_path = ssh_key_path_for(env.ssh_key_name)
         if not os.path.exists(ssh_key_path):
             log.error("SSH private key not found at %s", ssh_key_path)
             log.error("Re-run create on this machine, or restore the key before attaching")
@@ -364,8 +365,8 @@ def _cmd_exec(args: argparse.Namespace) -> int:
         if not env.resolve_resources() or not env.vm_ip:
             log.error("Could not resolve environment '%s' (no VM IP found)", name)
             return 1
-        if not os.path.exists(f"/tmp/{env.ssh_key_name}"):
-            log.error("SSH private key not found at /tmp/%s", env.ssh_key_name)
+        if not os.path.exists(ssh_key_path_for(env.ssh_key_name)):
+            log.error("SSH private key not found at %s", ssh_key_path_for(env.ssh_key_name))
             log.error("Re-run create on this machine, or restore the key before using exec")
             return 1
 
@@ -471,7 +472,7 @@ def _cmd_ssh(args: argparse.Namespace) -> int:
             log.error("Could not resolve environment '%s' (no VM IP found)", name)
             return 1
 
-        ssh_key_path = f"/tmp/{env.ssh_key_name}"
+        ssh_key_path = ssh_key_path_for(env.ssh_key_name)
         if not os.path.exists(ssh_key_path):
             log.error("SSH private key not found at %s", ssh_key_path)
             log.error("Re-run create on this machine, or restore the key before connecting")
@@ -662,7 +663,7 @@ def _cmd_apply(args: argparse.Namespace) -> int:
             log.error("Could not resolve environment '%s' (no VM IP found)", name)
             return 1
 
-        ssh_key_path = f"/tmp/{env.ssh_key_name}"
+        ssh_key_path = ssh_key_path_for(env.ssh_key_name)
         if not os.path.exists(ssh_key_path):
             log.error("SSH private key not found at %s", ssh_key_path)
             log.error("Re-run create on this machine, or restore the key before applying")

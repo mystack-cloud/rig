@@ -23,6 +23,8 @@ import uuid
 
 import pytest
 
+from cli.ssh_keys import ssh_key_path as ssh_key_path_for
+
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
@@ -117,7 +119,7 @@ class TestRealE2EVPTunnel:
         try:
             assert env.setup(), "VPN gateway VM setup should succeed"
             assert env.vm_ip is not None
-            ssh_key_path = f"/tmp/{env.ssh_key_name}"
+            ssh_key_path = ssh_key_path_for(env.ssh_key_name)
             self._provision_wireguard_gateway(env.vm_ip, ssh_key_path)
 
             gateway_public_key = self._ssh(env.vm_ip, ssh_key_path, "wg show wg0 public-key").stdout.strip()
