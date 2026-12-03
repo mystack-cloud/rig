@@ -627,9 +627,10 @@ def test_authorize_hands_live_agent_state_and_log_dirs_to_the_workspace_user():
     assert task["loop"] == [la.STATE_DIR, la.LOG_DIR]
 
 
-def test_ctrl_backslash_detaches_without_the_prefix():
+def test_detach_keys_cover_ctrl_still_held_and_no_prefix():
     conf = open(CONF).read()
-    assert "bind -n 'C-\\' detach-client" in conf
+    assert "bind C-d detach-client" in conf  # Ctrl+b, then d typed with Ctrl still held
+    assert "bind -n 'C-\\' detach-client" in conf  # no prefix needed
 
 
 def test_attach_reloads_the_config_into_a_running_server():

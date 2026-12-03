@@ -95,7 +95,7 @@ rig mcp remove awx
 
 ```bash
 rig attach                       # start the live agent, or join the running one
-#   leave: close the terminal, or detach with Ctrl+\ (or Ctrl+b d). Ctrl+C still goes to the agent.
+#   leave: close the terminal, or detach with Ctrl+b d (Ctrl+b Ctrl+d works too) or Ctrl+\. Ctrl+C still goes to the agent.
 rig attach --restart             # replace it with a fresh process (resumes the same conversation)
 rig attach --no-persist          # old behaviour: the agent ends with the SSH session
 ```

@@ -319,7 +319,7 @@ def _cmd_attach(args: argparse.Namespace) -> int:
             log.debug("Agent args: %s", " ".join(agent_args))
         if persist:
             log.info(
-                "The agent keeps running when you leave: detach with Ctrl+\\ (or Ctrl+b d), or just close the terminal"
+                "The agent keeps running when you leave: detach with Ctrl+b d (Ctrl+b Ctrl+d works too) or Ctrl+\\, or just close the terminal"
             )
         return env.attach_to_agent(
             project_dir=os.getcwd(),
