@@ -8,11 +8,7 @@
 
 Secure, fast, cost-efficient ephemeral remotes with full local parity—so coding agents and humans can develop and e2e-test for real.
 
-```bash
-pip install mystack-rig
-```
-
-<img src="https://raw.githubusercontent.com/mystack-cloud/rig/master/docs/rig-demo.svg" alt="rig demo: init, create, attach, dev, list, delete and exec in a terminal, with VS Code opening on the remote environment" width="800">
+<img src="https://raw.githubusercontent.com/mystack-cloud/rig/master/docs/rig-demo.svg" alt="Terminal demo: pip install mystack-rig, then rig init, create, attach, dev, list, delete and exec, with VS Code opening on the remote environment" width="800">
 
 ## Architecture
 
