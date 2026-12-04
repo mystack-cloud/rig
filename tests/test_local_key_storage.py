@@ -287,3 +287,48 @@ def test_clear_last_session_and_last_env_use_the_current_bucket(monkeypatch, tmp
     monkeypatch.chdir(tmp_path)
     clear_last_env()
     clear_last_session()
+
+
+def test_save_reports_failures_without_raising(env, monkeypatch):
+    e, storage = env
+    monkeypatch.setattr(storage, "upload_file", MagicMock(side_effect=RuntimeError("boom")))
+    assert e.manager.save_local_key("api", PRIVATE, SHARED) is False
+    monkeypatch.setattr(e.manager, "_ensure_state_bucket", lambda: False)
+    assert e.manager.save_local_key("api", PRIVATE, SHARED) is False
+
+
+def test_save_lets_a_missing_state_bucket_config_through(env, monkeypatch):
+    from cli.state_bucket import StateBucketError
+
+    e, _ = env
+    monkeypatch.setattr(e.manager, "_ensure_state_bucket", MagicMock(side_effect=StateBucketError("x")))
+    with pytest.raises(StateBucketError):
+        e.manager.save_local_key("api", PRIVATE, SHARED)
+
+
+def test_load_is_none_when_the_download_fails(env, monkeypatch):
+    e, storage = env
+    e.manager.save_local_key("api", PRIVATE, SHARED)
+    monkeypatch.setattr(storage, "download_file", lambda *a, **k: False)
+    assert e.manager.load_local_key("api", SHARED) is None
+
+
+def test_current_scope_is_none_when_vars_cannot_be_read(monkeypatch):
+    from cli import local_state, state_bucket
+
+    monkeypatch.delenv("STATE_BUCKET", raising=False)
+    monkeypatch.setattr(state_bucket, "read_state_bucket", MagicMock(side_effect=OSError("denied")))
+    assert local_state.current_scope() is None
+
+
+def test_temp_file_cleanup_failure_is_ignored(env, monkeypatch):
+    e, _ = env
+    real_unlink = os.unlink
+
+    def flaky(path):
+        real_unlink(path)
+        raise OSError("already gone")
+
+    monkeypatch.setattr("cli.remote_dev.os.unlink", flaky)
+    assert e.manager.save_local_key("api", PRIVATE, SHARED)
+    assert e.manager.load_local_key("api", SHARED) == PRIVATE
