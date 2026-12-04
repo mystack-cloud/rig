@@ -153,7 +153,7 @@
 <text class="l5" x="24" y="175" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig agent add claude</text>
 <rect class="l5c" x="40.8" y="161" width="900" height="22" fill="#0d0d0d"/>
 <rect class="l5u" x="40.8" y="162" width="8" height="17" fill="#e5e5e5"/>
-<text class="l6" x="24" y="197" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>claude added</text>
+<text class="l6" x="24" y="197" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>claude added and configured</text>
 <text class="l7" x="24" y="219" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig mcp add github</text>
 <rect class="l7c" x="40.8" y="205" width="900" height="22" fill="#0d0d0d"/>
 <rect class="l7u" x="40.8" y="206" width="8" height="17" fill="#e5e5e5"/>
