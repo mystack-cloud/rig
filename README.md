@@ -6,7 +6,7 @@
 
 # rig
 
-Secure, fast, cost-efficient ephemeral remotes with full local parity—so coding agents and humans can develop and e2e-test for real. No server to deploy, no provider control plane, and completely free.
+Secure, fast, cost-efficient ephemeral remotes with full local parity—so coding agents and humans can develop and e2e-test for real. No server to deploy, no provider control plane.
 
 <img src="https://raw.githubusercontent.com/mystack-cloud/rig/master/docs/rig-demo.svg" alt="Terminal demo: pip install mystack-rig, then rig init, create, attach, describe, dev, list, delete and exec, with the environment URL loading in a browser and VS Code opening with an agent console" width="800">
 
