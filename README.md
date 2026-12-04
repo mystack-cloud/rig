@@ -10,9 +10,9 @@ Secure, fast, cost-efficient ephemeral remotes with full local parity—so codin
 
 ```bash
 pip install mystack-rig
-rig init
-rig create
 ```
+
+<img src="https://raw.githubusercontent.com/mystack-cloud/rig/master/docs/rig-demo.svg" alt="rig demo: init, create, attach, dev, list, delete and exec in a terminal, with VS Code opening on the remote environment" width="800">
 
 ## Architecture
 

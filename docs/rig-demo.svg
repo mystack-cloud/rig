@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" width="800" height="400" role="img" aria-label="Terminal demo: rig init adds repos, rig agent add and rig mcp add configure agents, rig create builds a remote environment, rig attach opens an agent, rig dev opens VS Code remote, rig list, rig delete and rig exec manage environments">
+<style>
+text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:14px}
+@keyframes l0v{0%,2.283%{opacity:0}2.2929999999999997%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l0{opacity:0;animation:l0v 26.28s linear infinite}
+@keyframes l0c{0%,2.283%{transform:translateX(0);animation-timing-function:steps(8)}3.958%{transform:translateX(67.2px)}3.968%,100%{transform:translateX(900px)}}
+.l0c{animation:l0c 26.28s linear infinite}
+@keyframes l0u{0%,2.283%{opacity:0;transform:translateX(0);animation-timing-function:steps(8)}2.2929999999999997%{opacity:1}3.958%{transform:translateX(67.2px);opacity:1}5.29%{transform:translateX(67.2px);opacity:1}5.3%,100%{opacity:0;transform:translateX(67.2px)}}
+.l0u{opacity:0;animation:l0u 26.28s linear infinite}
+@keyframes l1v{0%,5.29%{opacity:0}5.3%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l1{opacity:0;animation:l1v 26.28s linear infinite}
+@keyframes l2v{0%,7.764%{opacity:0}7.774%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l2{opacity:0;animation:l2v 26.28s linear infinite}
+@keyframes l3v{0%,10.237%{opacity:0}10.247%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l3{opacity:0;animation:l3v 26.28s linear infinite}
+@keyframes l3c{0%,10.237%{transform:translateX(0);animation-timing-function:steps(20)}14.424%{transform:translateX(168.0px)}14.434%,100%{transform:translateX(900px)}}
+.l3c{animation:l3c 26.28s linear infinite}
+@keyframes l3u{0%,10.237%{opacity:0;transform:translateX(0);animation-timing-function:steps(20)}10.247%{opacity:1}14.424%{transform:translateX(168.0px);opacity:1}15.756%{transform:translateX(168.0px);opacity:1}15.766%,100%{opacity:0;transform:translateX(168.0px)}}
+.l3u{opacity:0;animation:l3u 26.28s linear infinite}
+@keyframes l4v{0%,15.756%{opacity:0}15.766%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l4{opacity:0;animation:l4v 26.28s linear infinite}
+@keyframes l5v{0%,18.23%{opacity:0}18.240000000000002%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l5{opacity:0;animation:l5v 26.28s linear infinite}
+@keyframes l5c{0%,18.23%{transform:translateX(0);animation-timing-function:steps(18)}21.997%{transform:translateX(151.2px)}22.007%,100%{transform:translateX(900px)}}
+.l5c{animation:l5c 26.28s linear infinite}
+@keyframes l5u{0%,18.23%{opacity:0;transform:translateX(0);animation-timing-function:steps(18)}18.240000000000002%{opacity:1}21.997%{transform:translateX(151.2px);opacity:1}23.329%{transform:translateX(151.2px);opacity:1}23.339000000000002%,100%{opacity:0;transform:translateX(151.2px)}}
+.l5u{opacity:0;animation:l5u 26.28s linear infinite}
+@keyframes l6v{0%,23.329%{opacity:0}23.339000000000002%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l6{opacity:0;animation:l6v 26.28s linear infinite}
+@keyframes l7v{0%,25.803%{opacity:0}25.813000000000002%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l7{opacity:0;animation:l7v 26.28s linear infinite}
+@keyframes l7c{0%,25.803%{transform:translateX(0);animation-timing-function:steps(10)}27.896%{transform:translateX(84.0px)}27.906000000000002%,100%{transform:translateX(900px)}}
+.l7c{animation:l7c 26.28s linear infinite}
+@keyframes l7u{0%,25.803%{opacity:0;transform:translateX(0);animation-timing-function:steps(10)}25.813000000000002%{opacity:1}27.896%{transform:translateX(84.0px);opacity:1}29.228%{transform:translateX(84.0px);opacity:1}29.238000000000003%,100%{opacity:0;transform:translateX(84.0px)}}
+.l7u{opacity:0;animation:l7u 26.28s linear infinite}
+@keyframes l8v{0%,29.228%{opacity:0}29.238000000000003%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l8{opacity:0;animation:l8v 26.28s linear infinite}
+@keyframes l9v{0%,31.702%{opacity:0}31.712000000000003%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l9{opacity:0;animation:l9v 26.28s linear infinite}
+@keyframes l9c{0%,31.702%{transform:translateX(0);animation-timing-function:steps(10)}33.795%{transform:translateX(84.0px)}33.805%,100%{transform:translateX(900px)}}
+.l9c{animation:l9c 26.28s linear infinite}
+@keyframes l9u{0%,31.702%{opacity:0;transform:translateX(0);animation-timing-function:steps(10)}31.712000000000003%{opacity:1}33.795%{transform:translateX(84.0px);opacity:1}35.127%{transform:translateX(84.0px);opacity:1}35.137%,100%{opacity:0;transform:translateX(84.0px)}}
+.l9u{opacity:0;animation:l9u 26.28s linear infinite}
+@keyframes l10v{0%,35.127%{opacity:0}35.137%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l10{opacity:0;animation:l10v 26.28s linear infinite}
+@keyframes l11v{0%,37.601%{opacity:0}37.611%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l11{opacity:0;animation:l11v 26.28s linear infinite}
+@keyframes l12v{0%,40.075%{opacity:0}40.085%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l12{opacity:0;animation:l12v 26.28s linear infinite}
+@keyframes l12c{0%,40.075%{transform:translateX(0);animation-timing-function:steps(7)}41.54%{transform:translateX(58.8px)}41.55%,100%{transform:translateX(900px)}}
+.l12c{animation:l12c 26.28s linear infinite}
+@keyframes l12u{0%,40.075%{opacity:0;transform:translateX(0);animation-timing-function:steps(7)}40.085%{opacity:1}41.54%{transform:translateX(58.8px);opacity:1}42.872%{transform:translateX(58.8px);opacity:1}42.882%,100%{opacity:0;transform:translateX(58.8px)}}
+.l12u{opacity:0;animation:l12u 26.28s linear infinite}
+@keyframes l13v{0%,42.872%{opacity:0}42.882%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l13{opacity:0;animation:l13v 26.28s linear infinite}
+@keyframes l14v{0%,63.994%{opacity:0}64.004%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l14{opacity:0;animation:l14v 26.28s linear infinite}
+@keyframes l14c{0%,63.994%{transform:translateX(0);animation-timing-function:steps(8)}65.668%{transform:translateX(67.2px)}65.67800000000001%,100%{transform:translateX(900px)}}
+.l14c{animation:l14c 26.28s linear infinite}
+@keyframes l14u{0%,63.994%{opacity:0;transform:translateX(0);animation-timing-function:steps(8)}64.004%{opacity:1}65.668%{transform:translateX(67.2px);opacity:1}67.0%{transform:translateX(67.2px);opacity:1}67.01%,100%{opacity:0;transform:translateX(67.2px)}}
+.l14u{opacity:0;animation:l14u 26.28s linear infinite}
+@keyframes l15v{0%,67.0%{opacity:0}67.01%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l15{opacity:0;animation:l15v 26.28s linear infinite}
+@keyframes l16v{0%,67.952%{opacity:0}67.962%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l16{opacity:0;animation:l16v 26.28s linear infinite}
+@keyframes l17v{0%,68.903%{opacity:0}68.91300000000001%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l17{opacity:0;animation:l17v 26.28s linear infinite}
+@keyframes l18v{0%,71.377%{opacity:0}71.387%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l18{opacity:0;animation:l18v 26.28s linear infinite}
+@keyframes l18c{0%,71.377%{transform:translateX(0);animation-timing-function:steps(23)}76.191%{transform:translateX(193.2px)}76.20100000000001%,100%{transform:translateX(900px)}}
+.l18c{animation:l18c 26.28s linear infinite}
+@keyframes l18u{0%,71.377%{opacity:0;transform:translateX(0);animation-timing-function:steps(23)}71.387%{opacity:1}76.191%{transform:translateX(193.2px);opacity:1}77.523%{transform:translateX(193.2px);opacity:1}77.533%,100%{opacity:0;transform:translateX(193.2px)}}
+.l18u{opacity:0;animation:l18u 26.28s linear infinite}
+@keyframes l19v{0%,77.523%{opacity:0}77.533%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l19{opacity:0;animation:l19v 26.28s linear infinite}
+@keyframes l20v{0%,79.997%{opacity:0}80.007%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l20{opacity:0;animation:l20v 26.28s linear infinite}
+@keyframes l20c{0%,79.997%{transform:translateX(0);animation-timing-function:steps(48)}84.016%{transform:translateX(403.2px)}84.02600000000001%,100%{transform:translateX(900px)}}
+.l20c{animation:l20c 26.28s linear infinite}
+@keyframes l20u{0%,79.997%{opacity:0;transform:translateX(0);animation-timing-function:steps(48)}80.007%{opacity:1}84.016%{transform:translateX(403.2px);opacity:1}85.348%{transform:translateX(403.2px);opacity:1}85.358%,100%{opacity:0;transform:translateX(403.2px)}}
+.l20u{opacity:0;animation:l20u 26.28s linear infinite}
+@keyframes l21v{0%,85.348%{opacity:0}85.358%,98.478%{opacity:1}98.488%,100%{opacity:0}}
+.l21{opacity:0;animation:l21v 26.28s linear infinite}
+@keyframes scr{0%{transform:translateY(0)}40.075%{transform:translateY(0px)}40.675000000000004%{transform:translateY(-22px)}42.872%{transform:translateY(-22px)}43.472%{transform:translateY(-44px)}63.994%{transform:translateY(-44px)}64.594%{transform:translateY(-66px)}67.0%{transform:translateY(-66px)}67.6%{transform:translateY(-88px)}67.952%{transform:translateY(-88px)}68.55199999999999%{transform:translateY(-110px)}68.903%{transform:translateY(-110px)}69.503%{transform:translateY(-132px)}71.377%{transform:translateY(-132px)}71.97699999999999%{transform:translateY(-154px)}77.523%{transform:translateY(-154px)}78.12299999999999%{transform:translateY(-176px)}79.997%{transform:translateY(-176px)}80.597%{transform:translateY(-198px)}85.348%{transform:translateY(-198px)}85.948%{transform:translateY(-220px)}98.478%{transform:translateY(-220px)}98.488%,100%{transform:translateY(0)}}
+.scroll{animation:scr 26.28s linear infinite}
+@keyframes vs{0%,45.346%{opacity:0;transform:translateY(24px) scale(.92)}47.058%,61.33%{opacity:1;transform:none}62.662%,100%{opacity:0;transform:translateY(24px) scale(.92)}}
+.vs{opacity:0;transform-origin:800px 400px;animation:vs 26.28s cubic-bezier(.2,.9,.3,1) infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.scroll,.vs{opacity:1}[class^=l]{opacity:1}.vs{display:none}}
+</style>
+<defs><clipPath id="body"><rect x="0" y="34" width="620" height="296"/></clipPath></defs>
+<rect width="620" height="330" rx="14" fill="#0d0d0d" stroke="#2a2a2a"/>
+<circle cx="22" cy="17" r="5.5" fill="#404040"/><circle cx="42" cy="17" r="5.5" fill="#404040"/><circle cx="62" cy="17" r="5.5" fill="#404040"/>
+<text x="602" y="21" fill="#737373" font-size="12" text-anchor="end">~/workspace</text>
+<line x1="0" y1="34" x2="620" y2="34" stroke="#262626"/>
+<g clip-path="url(#body)"><g class="scroll">
+<text class="l0" x="24" y="65" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig init</text>
+<rect class="l0c" x="40.8" y="51" width="900" height="22" fill="#0d0d0d"/>
+<rect class="l0u" x="40.8" y="52" width="8" height="17" fill="#e5e5e5"/>
+<text class="l1" x="24" y="87" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>added <tspan fill="#ffffff">/workspace/app</tspan></text>
+<text class="l2" x="24" y="109" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>added <tspan fill="#ffffff">/workspace/api</tspan></text>
+<text class="l3" x="24" y="131" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig agent add claude</text>
+<rect class="l3c" x="40.8" y="117" width="900" height="22" fill="#0d0d0d"/>
+<rect class="l3u" x="40.8" y="118" width="8" height="17" fill="#e5e5e5"/>
+<text class="l4" x="24" y="153" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>claude added</text>
+<text class="l5" x="24" y="175" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig mcp add github</text>
+<rect class="l5c" x="40.8" y="161" width="900" height="22" fill="#0d0d0d"/>
+<rect class="l5u" x="40.8" y="162" width="8" height="17" fill="#e5e5e5"/>
+<text class="l6" x="24" y="197" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>github added to all agents</text>
+<text class="l7" x="24" y="219" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig create</text>
+<rect class="l7c" x="40.8" y="205" width="900" height="22" fill="#0d0d0d"/>
+<rect class="l7u" x="40.8" y="206" width="8" height="17" fill="#e5e5e5"/>
+<text class="l8" x="24" y="241" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>environment ready <tspan fill="#737373">· hetzner</tspan></text>
+<text class="l9" x="24" y="263" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig attach</text>
+<rect class="l9c" x="40.8" y="249" width="900" height="22" fill="#0d0d0d"/>
+<rect class="l9u" x="40.8" y="250" width="8" height="17" fill="#e5e5e5"/>
+<g class="l10"><rect x="24" y="272" width="68" height="18" rx="4" fill="#4a0d1a"/><text x="32" y="285" fill="#ff6b85" font-size="11" font-weight="700" letter-spacing=".6">REMOTE</text><text x="104" y="285" fill="#e5e5e5">agent <tspan fill="#737373">· /workspace</tspan></text></g>
+<text class="l11" x="24" y="307" fill="#e5e5e5" xml:space="preserve"><tspan fill="#737373">↩ detached · environment keeps running</tspan></text>
+<text class="l12" x="24" y="329" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig dev</text>
+<rect class="l12c" x="40.8" y="315" width="900" height="22" fill="#0d0d0d"/>
+<rect class="l12u" x="40.8" y="316" width="8" height="17" fill="#e5e5e5"/>
+<text class="l13" x="24" y="351" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>opening VS Code <tspan fill="#737373">· remote /workspace</tspan></text>
+<text class="l14" x="24" y="373" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig list</text>
+<rect class="l14c" x="40.8" y="359" width="900" height="22" fill="#0d0d0d"/>
+<rect class="l14u" x="40.8" y="360" width="8" height="17" fill="#e5e5e5"/>
+<text class="l15" x="24" y="395" fill="#e5e5e5" xml:space="preserve"><tspan fill="#737373">NAME           STATE      OWNER</tspan></text>
+<text class="l16" x="24" y="417" fill="#e5e5e5" xml:space="preserve">landing-7f3a   <tspan fill="#4ade80">● </tspan>running  mia</text>
+<text class="l17" x="24" y="439" fill="#e5e5e5" xml:space="preserve">app-c91d       <tspan fill="#4ade80">● </tspan>running  you</text>
+<text class="l18" x="24" y="461" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig delete landing-7f3a</text>
+<rect class="l18c" x="40.8" y="447" width="900" height="22" fill="#0d0d0d"/>
+<rect class="l18u" x="40.8" y="448" width="8" height="17" fill="#e5e5e5"/>
+<text class="l19" x="24" y="483" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>landing-7f3a deleted</text>
+<text class="l20" x="24" y="505" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig exec "upgrade /workspace/api to Postgres 17"</text>
+<rect class="l20c" x="40.8" y="491" width="900" height="22" fill="#0d0d0d"/>
+<rect class="l20u" x="40.8" y="492" width="8" height="17" fill="#e5e5e5"/>
+<text class="l21" x="24" y="527" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>agent started on app-c91d</text>
+</g></g>
+<g class="vs"><rect x="340" y="128" width="460" height="272" rx="10" fill="#1e1e1e" stroke="#3a3a3a"/>
+<clipPath id="vsc"><rect x="340" y="128" width="460" height="272" rx="10"/></clipPath>
+<g clip-path="url(#vsc)" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="11.5">
+<rect x="340" y="128" width="460" height="28" fill="#323233"/>
+<circle cx="356" cy="142" r="4.5" fill="#5a5a5a"/><circle cx="371" cy="142" r="4.5" fill="#5a5a5a"/><circle cx="386" cy="142" r="4.5" fill="#5a5a5a"/>
+<text x="570.0" y="146" fill="#cccccc" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">server.ts — Visual Studio Code</text>
+<rect x="340" y="156" width="38" height="222" fill="#333333"/>
+<rect x="351" y="170" width="16" height="16" rx="3" fill="#ffffff"/><rect x="351" y="200" width="16" height="16" rx="3" fill="#858585" opacity=".6"/><rect x="351" y="230" width="16" height="16" rx="3" fill="#858585" opacity=".6"/><rect x="351" y="260" width="16" height="16" rx="3" fill="#858585" opacity=".6"/>
+<rect x="378" y="156" width="138" height="222" fill="#252526"/>
+<text x="390" y="180" fill="#bbbbbb" font-size="10" letter-spacing=".6" font-family="Inter,Arial,sans-serif">EXPLORER</text>
+<g fill="#cccccc">
+<text x="390" y="204">▾ workspace</text><text x="400" y="225">▾ app</text><text x="412" y="246">index.ts</text><text x="400" y="267">▸ api</text></g>
+<rect x="378" y="274" width="138" height="21" fill="#37373d"/><text x="412" y="289" fill="#ffffff">server.ts</text>
+<rect x="516" y="156" width="284" height="222" fill="#1e1e1e"/>
+<rect x="532" y="238" width="2" height="0" fill="none"/>
+<text x="530" y="184" xml:space="preserve"><tspan fill="#c586c0">import </tspan><tspan fill="#d4d4d4">{ serve } </tspan><tspan fill="#c586c0">from </tspan><tspan fill="#ce9178">"./http"</tspan><tspan fill="#d4d4d4">;</tspan></text>
+<text x="530" y="220" xml:space="preserve"><tspan fill="#c586c0">const </tspan><tspan fill="#d4d4d4">app = </tspan><tspan fill="#dcdcaa">serve</tspan><tspan fill="#d4d4d4">({</tspan></text>
+<text x="530" y="239" xml:space="preserve"><tspan fill="#d4d4d4">  port: </tspan><tspan fill="#b5cea8">8080</tspan><tspan fill="#d4d4d4">,</tspan></text>
+<text x="530" y="258" xml:space="preserve"><tspan fill="#d4d4d4">  db: </tspan><tspan fill="#ce9178">"postgres://…"</tspan><tspan fill="#d4d4d4">,</tspan></text>
+<text x="530" y="277" xml:space="preserve"><tspan fill="#d4d4d4">});</tspan></text>
+<text x="530" y="315" xml:space="preserve"><tspan fill="#d4d4d4">app.</tspan><tspan fill="#dcdcaa">listen</tspan><tspan fill="#d4d4d4">();</tspan></text>
+<rect x="340" y="378" width="460" height="22" fill="#007acc"/>
+<rect x="340" y="378" width="74" height="22" fill="#16825d"/>
+<text x="350" y="393" fill="#fff" font-size="11" font-weight="700" font-family="Inter,Arial,sans-serif">SSH: rig</text>
+<text x="428" y="393" fill="#fff" font-size="11" font-family="Inter,Arial,sans-serif">main</text>
+<text x="788" y="393" fill="#fff" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">TypeScript</text>
+</g></g>
+</svg>
