@@ -10,6 +10,8 @@ import pytest
 import yaml
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+from cli.ssh_keys import new_ssh_key_path  # noqa: E402
+
 sys.path.insert(0, os.path.dirname(__file__))
 
 from _roles import ROLES_DIR, role_names, role_tasks
@@ -336,7 +338,7 @@ def _run_apply(tmp_path, monkeypatch, **kwargs):
     env = RemoteDevEnvironment(name="ws")
     env.vm_ip = "10.0.0.9"
     env.ssh_key_name = "ws-tags-key"
-    key = "/tmp/ws-tags-key"
+    key = new_ssh_key_path(env._key_scope(), "ws-tags-key")
     with open(key, "w", encoding="utf-8") as handle:
         handle.write("fake\n")
     snapshots_taken = []

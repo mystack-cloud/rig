@@ -5,9 +5,9 @@ import sys
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
 from cli.main import main
 from cli.remote_dev import RemoteDevEnvironment
+from cli.ssh_keys import new_ssh_key_path  # noqa: E402
 
 
 def test_destroy_cli_does_not_pass_hetzner_token():
@@ -169,9 +169,9 @@ def test_run_destroy_playbooks_invokes_ansible(tmp_path):
     assert cfg.init(name="ws", agent_type="opencode")
     assert (tmp_path / ".rig" / "finalize.yml").is_file()
 
-    with open("/tmp/dev-pb-key", "w", encoding="utf-8") as handle:
-        handle.write("fake-key\n")
     env = RemoteDevEnvironment(name="dev-pb")
+    with open(new_ssh_key_path(env._key_scope(), "dev-pb-key"), "w", encoding="utf-8") as handle:
+        handle.write("fake-key\n")
     env.vm_ip = "203.0.113.60"
     env.ssh_key_name = "dev-pb-key"
     try:
@@ -201,6 +201,6 @@ def test_run_destroy_playbooks_invokes_ansible(tmp_path):
             assert tagged[1].kwargs["ansible_args"] == ["--tags", "cleanup"]
     finally:
         try:
-            os.remove("/tmp/dev-pb-key")
+            os.remove(new_ssh_key_path(env._key_scope(), "dev-pb-key"))
         except OSError:
             pass

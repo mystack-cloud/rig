@@ -54,6 +54,7 @@ def _run(
     env.vm_ip = "203.0.113.5"
     env.ssh_key_name = "dev-x-key"
     env.resolve_resources.return_value = resolves
+    env.ensure_local_key.return_value = "/key" if key_exists else None
     env.live_agents.return_value = None if live is None else list(live)
     env.recover_session_id.return_value = recovered
     env.attach_to_agent.return_value = 0
@@ -75,7 +76,6 @@ def _run(
         helpers["remember_session"] = enter(patch("cli.main.remember_last_session"))
         enter(patch("cli.main.read_last_session", return_value=stored))
         enter(patch("cli.main.os.getcwd", return_value="/tmp/ws"))
-        enter(patch("cli.main.os.path.exists", return_value=key_exists))
         enter(patch("cli.main.ProjectConfig"))
         enter(patch("cli.remote_dev.configured_agents", return_value=(list(configured), default)))
         if stdin is not None:

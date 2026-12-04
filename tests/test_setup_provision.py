@@ -7,9 +7,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
 from cli.main import main
 from cli.remote_dev import BUNDLED_ROLES_DIR, AnsibleManager, ProjectConfig, RemoteDevEnvironment
+from cli.ssh_keys import new_ssh_key_path  # noqa: E402
 
 
 def test_agent_remote_command_opencode_claude_and_cursor():
@@ -46,7 +46,7 @@ def test_provision_runs_playbooks_in_order(tmp_path):
     env = RemoteDevEnvironment(name="ws")
     env.vm_ip = "10.0.0.8"
     env.ssh_key_name = "ws-key"
-    real_key = "/tmp/ws-key"
+    real_key = new_ssh_key_path(env._key_scope(), "ws-key")
     with open(real_key, "w", encoding="utf-8") as handle:
         handle.write("fake\n")
 
@@ -90,7 +90,7 @@ def test_playbook_lifecycle_line_hides_skip_and_apply_detail(tmp_path, capsys):
     env.skip_playbooks = ("provision", "configure")
     env.boot_source = "system"
     env.boot_snapshot_description = "rig-0.1.1-abc"
-    real_key = "/tmp/ws-log-key"
+    real_key = new_ssh_key_path(env._key_scope(), "ws-log-key")
     with open(real_key, "w", encoding="utf-8") as handle:
         handle.write("fake\n")
 
@@ -142,7 +142,7 @@ def test_apply_playbooks_workspace_only_by_default(tmp_path):
     env = RemoteDevEnvironment(name="ws-apply")
     env.vm_ip = "10.0.0.9"
     env.ssh_key_name = "ws-apply-key"
-    real_key = "/tmp/ws-apply-key"
+    real_key = new_ssh_key_path(env._key_scope(), "ws-apply-key")
     with open(real_key, "w", encoding="utf-8") as handle:
         handle.write("fake\n")
 
@@ -255,7 +255,7 @@ def test_materialize_playbook_receives_ansible_tags(tmp_path):
     env = RemoteDevEnvironment(name="ws-tags")
     env.vm_ip = "10.0.0.8"
     env.ssh_key_name = "ws-tags-key"
-    real_key = "/tmp/ws-tags-key"
+    real_key = new_ssh_key_path(env._key_scope(), "ws-tags-key")
     with open(real_key, "w", encoding="utf-8") as handle:
         handle.write("fake\n")
 

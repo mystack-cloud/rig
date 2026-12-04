@@ -23,13 +23,12 @@ import uuid
 
 import pytest
 
-from cli.ssh_keys import ssh_key_path as ssh_key_path_for
-
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 # Import vpn module for type hints
 import cli.vpn as vpn  # type: ignore
+from cli.remote_dev import RemoteDevEnvironment  # noqa: E402
 
 # cax11 (the default) hits Hetzner placement errors in CI; cpx22 has capacity.
 E2E_SERVER_TYPE = "cpx22"
@@ -119,7 +118,7 @@ class TestRealE2EVPTunnel:
         try:
             assert env.setup(), "VPN gateway VM setup should succeed"
             assert env.vm_ip is not None
-            ssh_key_path = ssh_key_path_for(env.ssh_key_name)
+            ssh_key_path = env.local_key_path
             self._provision_wireguard_gateway(env.vm_ip, ssh_key_path)
 
             gateway_public_key = self._ssh(env.vm_ip, ssh_key_path, "wg show wg0 public-key").stdout.strip()
@@ -220,3 +219,9 @@ class TestRealE2EVPTunnel:
                 pytest.fail(f"Ansible playbook failed: {result.stderr}")
         finally:
             os.unlink(inventory_path)
+
+
+@pytest.fixture(autouse=True)
+def _no_state_bucket_for_local_key(monkeypatch):
+    """These VMs live and die inside one test: the key never needs the State bucket."""
+    monkeypatch.setattr(RemoteDevEnvironment, "publish_local_key", lambda self, project_dir=None: True)

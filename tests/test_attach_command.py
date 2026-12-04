@@ -104,11 +104,10 @@ def test_ssh_fails_when_vm_or_key_missing(capsys):
         missing.resolve_resources.return_value = True
         missing.vm_ip = "1.2.3.4"
         missing.ssh_key_name = "missing-key"
-        with patch("cli.main.os.path.exists", return_value=False):
-            assert main(["ssh"]) == 1
+        missing.ensure_local_key.return_value = None
+        assert main(["ssh"]) == 1
     err = capsys.readouterr().err
     assert "no VM IP found" in err
-    assert "SSH private key not found" in err
 
 
 def test_ssh_reports_connection_errors(capsys):
@@ -338,9 +337,9 @@ def test_attach_fails_when_ssh_key_missing(capsys):
         patch.dict(os.environ, {"HETZNER_CLOUD_API_TOKEN": "tok"}, clear=False),
         patch("cli.main.StorageManager", side_effect=ValueError("no storage")),
         patch("cli.main.RemoteDevEnvironment") as env_cls,
-        patch("cli.main.os.path.exists", return_value=False),
     ):
         instance = MagicMock()
+        instance.ensure_local_key.return_value = None
         instance.name = "dev-nokey"
         instance.vm_ip = "1.2.3.4"
         instance.ssh_key_name = "dev-nokey-key"
@@ -348,7 +347,7 @@ def test_attach_fails_when_ssh_key_missing(capsys):
         env_cls.return_value = instance
 
         assert main(["attach", "dev-nokey"]) == 1
-    assert "SSH private key not found" in capsys.readouterr().err
+    instance.attach_to_agent.assert_not_called()
 
 
 def _run_attach(argv, agent, *, session=None):

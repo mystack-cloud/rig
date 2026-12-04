@@ -146,7 +146,7 @@ Chosen at `rig init` (`editor.enabled` in `rig.yml`, same multi-select as git pr
 
 `rig init` looks for Dev Containers in the Repos you select and, when it finds any, asks whether to enable support (default yes). It records the answer in `rig.yml` and doesn't ask again. To enable it by hand, set `editor.devcontainers: true`; then `rig dev` looks for Dev Containers in your Repos on the VM (each Repo's root and its immediate subfolders: `.devcontainer/devcontainer.json`, `.devcontainer.json`, `.devcontainer/<name>/devcontainer.json`). One match opens straight away, several give a numbered prompt, none opens the plain folder.
 
-- `rig dev --target api` or `--target api:backend` skips the prompt; `--select` forces it. The last choice per Environment is remembered in `/tmp/.rig/targets/`.
+- `rig dev --target api` or `--target api:backend` skips the prompt; `--select` forces it. The last choice per Environment is remembered in `~/.local/state/rig/<state-bucket>/targets/`.
 - Not supported with `--browser`. Agents still run on the VM, not in the container.
 - Docker is installed in the configure Stage and cached in the snapshot, so turning the flag on rebuilds the Workspace's snapshot once. New Workspaces get the task in `.rig/configure.yml`. **Existing Workspaces** must add it themselves, and existing Environments must be re-created:
 
@@ -300,9 +300,9 @@ destroy playbooks:
 
 Put secret-free installs in `configure.yml` (cached). Put clone/setup that needs credentials in `materialize.yml`.
 
-Last env name is remembered in `/tmp/.rig/last-env` (used when `name` is omitted).
+Last env name is remembered per State bucket in `~/.local/state/rig/<state-bucket>/last-env` (used when `name` is omitted), so a bare command only ever means an Environment of the current Workspace.
 
-After you leave an agent TTY, rig captures the printed session / resume id (when the agent prints one) under `/tmp/.rig/sessions/<env>`. A later bare `rig attach` reopens that session (`--session` for OpenCode, `--resume` for Claude Code / Cursor). Pass `-c` / `--session` / `--resume` to override.
+After you leave an agent TTY, rig captures the printed session / resume id (when the agent prints one) under `~/.local/state/rig/<state-bucket>/sessions/<env>`. A later bare `rig attach` reopens that session (`--session` for OpenCode, `--resume` for Claude Code / Cursor). Pass `-c` / `--session` / `--resume` to override.
 
 ### Snapshots
 
@@ -372,7 +372,7 @@ Playbooks load `.rig/vars.yml` then `.rig/vars.{identity}.yml` (personal wins), 
 | `rig_boot_source` | `base` \| `system` \| `workspace` |
 | `rig_action` | `create` \| `apply` \| `destroy` (`rig delete` still sets `destroy`) |
 | `rig_project_dir` | Local project path |
-| `rig_ssh_key_name` / `rig_ssh_key_path` | Local key under `~/.local/state/rig/keys` |
+| `rig_ssh_key_name` / `rig_ssh_key_path` | Cached Local key under `~/.local/state/rig/<state-bucket>/keys` |
 | `rig_firewall_name` | Firewall resource name |
 | `rig_repos` | `[{name, url, path}, …]` (no secrets) |
 | `rig_git_providers` | e.g. `github`, `gitlab` |
@@ -416,7 +416,8 @@ See `docs/adr/0002-outputs-as-separate-object-via-file-handoff.md`.
 | Personal master key | Prompted on init/unlock; **never stored**. Unwraps data keys from `vars.{identity}.yml`. |
 | `rig_identity_data_key` / `rig_shared_data_key` | Master-key wraps inside `vars.{identity}.yml` (committed). |
 | `/tmp/.rig/.personal-data-key` / `.shared-data-key` | Materialized Ansible vault passwords after unlock (tmpfs). |
-| `~/.local/state/rig/keys/<env>-key` | Per-env SSH private key (attach / apply / delete finalizers). Survives reboot; `RIG_STATE_DIR` or `XDG_STATE_HOME` relocates it. A key left in the old `/tmp/<env>-key` is still used. |
+| `remote-dev/keys/<env>.enc` (State bucket) | The Environment's SSH private key (the Local key), encrypted with the Workspace's shared data key. Any machine that can unlock the Workspace can fetch it, so an Environment is reachable from any computer. |
+| `~/.local/state/rig/<state-bucket>/keys/<env>-key` | Decrypted cache of the Local key (attach / apply / delete finalizers), fetched on demand. Survives reboot; `RIG_STATE_DIR` or `XDG_STATE_HOME` relocates it. |
 
 ### State backend: Hetzner Object Storage or Cloudflare R2
 
@@ -499,3 +500,7 @@ by hand in `.rig/vars.yml` or that file, to use a real name and a GitHub-linked
 email (the derived `rig.local` address is deliberately not a
 `users.noreply.github.com` one, which GitHub would attribute to whoever owns
 that handle).
+
+## Upgrading: Local keys moved into the State bucket
+
+Environments created before this version kept their SSH key only in `/tmp/<env>-key` (or `~/.local/state/rig/keys/<env>-key`). rig no longer reads those locations and never uploaded them, so such an Environment can't be attached to by this version: delete it (`rig delete`, with its old key still in place if the servers must be cleaned up by hand) and create it again. New Environments store their key in the State bucket at create time and abort if that fails, so `rig init` must have created the shared data key first. Hetzner SSH key and firewall names of new Environments include the State bucket name; existing Environments keep their names. Anyone who can unlock the Workspace can attach to any Environment in its State bucket; `rig list` shows each one's owner.

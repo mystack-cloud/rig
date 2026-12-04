@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+from cli.ssh_keys import new_ssh_key_path  # noqa: E402
 
 # RemoteDevEnvironment() builds RemoteDevManager and requires a token.
 os.environ.setdefault("HETZNER_CLOUD_API_TOKEN", "test-token")
@@ -41,7 +42,6 @@ from cli.remote_dev import (  # noqa: E402
     resolve_firewall_mode,
     resolve_init_context,
 )
-from cli.ssh_keys import ssh_key_path
 
 
 def _mock_response(
@@ -593,6 +593,7 @@ class TestRemoteDevEnvironmentCoverage:
 
         monkeypatch.setattr(RemoteDevEnvironment, "resolve_boot_image", lambda self, **k: {})
         monkeypatch.setattr(RemoteDevEnvironment, "generate_ssh_keys", lambda self: True)
+        monkeypatch.setattr(RemoteDevEnvironment, "publish_local_key", lambda self, project_dir=None: True)
         env.ssh_public_key = "ssh-ed25519 AAA"
         assert env.setup(project_dir=str(tmp_path)) is True
         env.manager.create_vm.assert_called_once()
@@ -648,7 +649,7 @@ class TestRemoteDevEnvironmentCoverage:
 
     def test_generate_ssh_keys_paths(self, tmp_path, monkeypatch):
         env = RemoteDevEnvironment(name="gkeys")
-        key_path = ssh_key_path(env.ssh_key_name)
+        key_path = env.local_key_path
 
         class Ret:
             returncode = 0
@@ -688,7 +689,7 @@ class TestRemoteDevEnvironmentCoverage:
         env = RemoteDevEnvironment(name="dev-ap")
         env.vm_ip = "10.0.0.1"
         env.ssh_key_name = "dev-ap-key"
-        Path(f"/tmp/{env.ssh_key_name}").write_text("k", encoding="utf-8")
+        Path(new_ssh_key_path(env._key_scope(), env.ssh_key_name)).write_text("k", encoding="utf-8")
 
         assert env.apply_playbooks(project_dir=str(project_dir), playbooks=tuple()) is False
         env.vm_ip = None
@@ -786,7 +787,7 @@ class TestRemoteDevEnvironmentCoverage:
         env.region = "hel1"
         env.ssh_key_id = "sk"
         env.firewall_id = "fw"
-        Path(f"/tmp/{env.ssh_key_name}").write_text("k", encoding="utf-8")
+        Path(new_ssh_key_path(env._key_scope(), env.ssh_key_name)).write_text("k", encoding="utf-8")
 
         env.manager = MagicMock()
         env.manager.storage_manager = MagicMock()
@@ -810,7 +811,7 @@ class TestRemoteDevEnvironmentCoverage:
         env = RemoteDevEnvironment(name="agent-y")
         env.vm_ip = "10.0.0.2"
         env.ssh_key_name = "agent-y-key"
-        Path(f"/tmp/{env.ssh_key_name}").write_text("k", encoding="utf-8")
+        Path(new_ssh_key_path(env._key_scope(), env.ssh_key_name)).write_text("k", encoding="utf-8")
         import subprocess as sp
 
         monkeypatch.setattr(
@@ -1123,7 +1124,7 @@ class TestRemoteDevEnvironmentMore:
 
         env.vm_ip = "10.0.0.1"
         env.ssh_key_name = "att-k"
-        Path(f"/tmp/{env.ssh_key_name}").write_text("k", encoding="utf-8")
+        Path(new_ssh_key_path(env._key_scope(), env.ssh_key_name)).write_text("k", encoding="utf-8")
         # Mocked SSH never writes the attach log; seed it so parse_session_id runs
         # (fresh CI runners have no leftover /tmp/.rig/attach-*.log).
         attach_log = Path("/tmp/.rig") / "attach-att.log"
@@ -1399,7 +1400,7 @@ class TestRemoteDevCleanupAndDestroy:
         env.vm_ip = "10.0.0.1"
         assert env.run_destroy_playbooks(project_dir=str(tmp_path)) is False
 
-        Path(f"/tmp/{env.ssh_key_name}").write_text("k", encoding="utf-8")
+        Path(new_ssh_key_path(env._key_scope(), env.ssh_key_name)).write_text("k", encoding="utf-8")
         assert env.run_destroy_playbooks(project_dir=str(tmp_path)) is False
 
         cfg = ProjectConfig(str(tmp_path))
@@ -1410,7 +1411,7 @@ class TestRemoteDevCleanupAndDestroy:
     def test_run_destroy_playbooks_bootstrap_and_play_failures(self, tmp_path):
         env = RemoteDevEnvironment(name="d2")
         env.vm_ip = "10.0.0.2"
-        Path(f"/tmp/{env.ssh_key_name}").write_text("k", encoding="utf-8")
+        Path(new_ssh_key_path(env._key_scope(), env.ssh_key_name)).write_text("k", encoding="utf-8")
         cfg = ProjectConfig(str(tmp_path))
         cfg.init(name="d2", agent_type="opencode")
 
@@ -1442,7 +1443,7 @@ class TestRemoteDevCleanupAndDestroy:
         env.firewall_id = "f1"
         env.ssh_key_id = "k1"
         env.vm_ip = "10.0.0.5"
-        Path(f"/tmp/{env.ssh_key_name}").write_text("k", encoding="utf-8")
+        Path(new_ssh_key_path(env._key_scope(), env.ssh_key_name)).write_text("k", encoding="utf-8")
 
         env.manager = MagicMock()
         env.manager.delete_vm.return_value = False
@@ -1486,7 +1487,7 @@ class TestRemoteDevAttachAndEditors:
         env = RemoteDevEnvironment(name="att2")
         env.vm_ip = "10.0.0.3"
         env.ssh_key_name = "att2-key"
-        Path(f"/tmp/{env.ssh_key_name}").write_text("k", encoding="utf-8")
+        Path(new_ssh_key_path(env._key_scope(), env.ssh_key_name)).write_text("k", encoding="utf-8")
         rem = MagicMock()
         with (
             patch.object(RemoteDevEnvironment, "_run_attach_ssh", return_value=0),
@@ -1507,7 +1508,7 @@ class TestRemoteDevAttachAndEditors:
         env = RemoteDevEnvironment(name="att3")
         env.vm_ip = "10.0.0.4"
         env.ssh_key_name = "att3-key"
-        Path(f"/tmp/{env.ssh_key_name}").write_text("k", encoding="utf-8")
+        Path(new_ssh_key_path(env._key_scope(), env.ssh_key_name)).write_text("k", encoding="utf-8")
         attach_log = os.path.join("/tmp/.rig", "attach-att3.log")
 
         rem = MagicMock()
@@ -1586,7 +1587,7 @@ class TestRemoteDevAttachAndEditors:
         env = RemoteDevEnvironment(name="vs")
         env.vm_ip = "10.0.0.8"
         env.ssh_key_name = "vs-k"
-        Path(f"/tmp/{env.ssh_key_name}").write_text("k", encoding="utf-8")
+        Path(new_ssh_key_path(env._key_scope(), env.ssh_key_name)).write_text("k", encoding="utf-8")
 
         monkeypatch.setattr(
             "cli.encrypt.ensure_vscode_browser_password",

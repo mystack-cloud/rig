@@ -24,6 +24,10 @@ _Avoid_: Project
 A remote development machine provisioned by rig, owned by one identity and tracked in a State bucket.
 _Avoid_: Instance, VM, server
 
+**Local key**:
+The private SSH key for one Environment. The State bucket keeps it encrypted with the Workspace's shared data key; a machine caches a decrypted copy to connect. Created with the Environment, deleted with it.
+_Avoid_: SSH key (ambiguous with the public key registered on Hetzner Cloud), identity file
+
 **Outputs**:
 The named values that an Environment's playbooks publish for the user (URLs, ports, credentials), kept alongside the Environment and shown by `rig describe`.
 _Avoid_: Facts, results
