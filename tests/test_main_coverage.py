@@ -241,15 +241,15 @@ def test_apply_missing_ssh_key(tok_env, capsys):
         patch("cli.main.StorageManager", side_effect=ValueError("no storage")),
         patch("cli.main.resolve_env_name", return_value="dev"),
         patch("cli.main.RemoteDevEnvironment") as env_cls,
-        patch("cli.main.os.path.exists", return_value=False),
     ):
         inst = MagicMock()
+        inst.ensure_local_key.return_value = None
         inst.resolve_resources.return_value = True
         inst.vm_ip = "10.0.0.1"
         inst.ssh_key_name = "missing"
         env_cls.return_value = inst
         assert main(["apply"]) == 1
-    assert "SSH private key" in capsys.readouterr().err
+    inst.apply_playbooks.assert_not_called()
 
 
 def test_create_success_and_no_attach(tok_env, tmp_path, capsys):

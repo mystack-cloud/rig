@@ -5,7 +5,6 @@ import sys
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
 from cli.main import main
 from cli.remote_dev import ProjectConfig, RemoteDevEnvironment
 from cli.snapshots import (
@@ -18,6 +17,7 @@ from cli.snapshots import (
     workspace_content_hash,
     workspace_snapshot_name,
 )
+from cli.ssh_keys import new_ssh_key_path  # noqa: E402
 
 
 def test_system_snapshot_name_uses_version_and_hash():
@@ -598,7 +598,7 @@ def test_provision_skips_playbooks_from_boot_snapshot(tmp_path):
     env.boot_source = "system"
     env.boot_snapshot_description = "rig-1.0.0-abc"
     env.skip_playbooks = ("provision", "configure")
-    key = "/tmp/ws-skip-key"
+    key = new_ssh_key_path(env._key_scope(), "ws-skip-key")
     with open(key, "w", encoding="utf-8") as handle:
         handle.write("k\n")
 
@@ -689,7 +689,7 @@ def test_apply_playbooks_snapshots_after_configure(tmp_path):
     env.vm_ip = "10.0.0.2"
     env.vm_id = 55
     env.ssh_key_name = "ws-key"
-    key = "/tmp/ws-key"
+    key = new_ssh_key_path(env._key_scope(), "ws-key")
     with open(key, "w", encoding="utf-8") as handle:
         handle.write("k\n")
 

@@ -5,7 +5,6 @@ import sys
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
 from cli.remote_dev import (
     ProjectConfig,
     RemoteDevEnvironment,
@@ -19,6 +18,7 @@ from cli.remote_dev import (
     normalize_firewall_ports,
     resolve_firewall_mode,
 )
+from cli.ssh_keys import new_ssh_key_path  # noqa: E402
 
 
 def test_as_cidr_normalizes_bare_ip():
@@ -463,7 +463,7 @@ def test_attach_refreshes_firewall(monkeypatch):
     instance.name = "dev-x"
     instance.attach_to_agent.return_value = 0
 
-    with open("/tmp/dev-x-key", "w", encoding="utf-8") as handle:
+    with open(new_ssh_key_path(None, "dev-x-key"), "w", encoding="utf-8") as handle:
         handle.write("key\n")
     try:
         with (
@@ -476,6 +476,6 @@ def test_attach_refreshes_firewall(monkeypatch):
         instance.ensure_firewall_access.assert_called_once()
     finally:
         try:
-            os.remove("/tmp/dev-x-key")
+            os.remove(new_ssh_key_path(None, "dev-x-key"))
         except OSError:
             pass

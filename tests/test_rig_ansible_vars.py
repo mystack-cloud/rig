@@ -6,13 +6,13 @@ import sys
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
 from cli.remote_dev import (
     AnsibleManager,
     ProjectConfig,
     RemoteDevEnvironment,
     build_rig_ansible_vars,
 )
+from cli.ssh_keys import new_ssh_key_path  # noqa: E402
 
 
 def test_build_rig_ansible_vars_includes_core_fields(tmp_path):
@@ -104,7 +104,7 @@ def test_apply_playbooks_sets_rig_vars(tmp_path):
     env = RemoteDevEnvironment(name="dev-apply")
     env.vm_ip = "203.0.113.20"
     env.ssh_key_name = "dev-apply-key"
-    with open("/tmp/dev-apply-key", "w", encoding="utf-8") as handle:
+    with open(new_ssh_key_path(env._key_scope(), "dev-apply-key"), "w", encoding="utf-8") as handle:
         handle.write("key\n")
 
     seen = {}
@@ -126,7 +126,7 @@ def test_apply_playbooks_sets_rig_vars(tmp_path):
             )
     finally:
         try:
-            os.remove("/tmp/dev-apply-key")
+            os.remove(new_ssh_key_path(env._key_scope(), "dev-apply-key"))
         except OSError:
             pass
 

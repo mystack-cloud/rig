@@ -7,14 +7,16 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
 from cli.main import main
 from cli.remote_dev import (
     REMOTE_WORKSPACE_ROOT,
     RemoteDevEnvironment,
     remote_workspace_path,
 )
-from cli.ssh_keys import ssh_key_path
+from cli.ssh_keys import (
+    new_ssh_key_path,  # noqa: E402
+    ssh_key_path,  # noqa: F401
+)
 
 
 def test_remote_workspace_path_helpers():
@@ -45,7 +47,7 @@ def test_ensure_ssh_config_host_upserts_block(tmp_path):
     text = open(config_path, encoding="utf-8").read()
     assert "Host rig-dev-ssh1" in text
     assert "HostName 203.0.113.50" in text
-    assert f"IdentityFile {ssh_key_path(env.ssh_key_name)}" in text
+    assert f"IdentityFile {env.local_key_path}" in text
 
     env.vm_ip = "203.0.113.51"
     env.ensure_ssh_config_host(ssh_config_path=config_path)
@@ -62,7 +64,7 @@ def test_open_vscode_launches_code_with_folder_uri(tmp_path):
     env = RemoteDevEnvironment(name="dev-ide")
     env.vm_ip = "198.51.100.9"
     env.ssh_key_name = "dev-ide-key"
-    key_path = f"/tmp/{env.ssh_key_name}"
+    key_path = new_ssh_key_path(env._key_scope(), env.ssh_key_name)
     config_path = str(tmp_path / "ssh_config")
 
     captured = {}
@@ -99,7 +101,7 @@ def test_open_vscode_browser_only_when_requested(tmp_path):
     env = RemoteDevEnvironment(name="dev-web")
     env.vm_ip = "198.51.100.10"
     env.ssh_key_name = "dev-web-key"
-    key_path = f"/tmp/{env.ssh_key_name}"
+    key_path = new_ssh_key_path(env._key_scope(), env.ssh_key_name)
     with open(key_path, "w", encoding="utf-8") as handle:
         handle.write("fake\n")
     try:
@@ -120,7 +122,7 @@ def test_open_vscode_errors_when_no_editor_without_browser(tmp_path, capsys):
     env = RemoteDevEnvironment(name="dev-noed")
     env.vm_ip = "198.51.100.11"
     env.ssh_key_name = "dev-noed-key"
-    key_path = f"/tmp/{env.ssh_key_name}"
+    key_path = new_ssh_key_path(env._key_scope(), env.ssh_key_name)
     with open(key_path, "w", encoding="utf-8") as handle:
         handle.write("fake\n")
     try:
@@ -386,7 +388,7 @@ def test_open_vscode_names_a_missing_strict_editor(capsys):
     env = RemoteDevEnvironment(name="dev-strict")
     env.vm_ip = "198.51.100.12"
     env.ssh_key_name = "dev-strict-key"
-    key_path = f"/tmp/{env.ssh_key_name}"
+    key_path = new_ssh_key_path(env._key_scope(), env.ssh_key_name)
     with open(key_path, "w", encoding="utf-8") as handle:
         handle.write("fake\n")
     try:
@@ -570,7 +572,7 @@ def test_open_vscode_opens_the_dev_container_uri(tmp_path):
     env = RemoteDevEnvironment(name="dev-dcuri")
     env.vm_ip = "198.51.100.12"
     env.ssh_key_name = "dev-dcuri-key"
-    key_path = f"/tmp/{env.ssh_key_name}"
+    key_path = new_ssh_key_path(env._key_scope(), env.ssh_key_name)
     captured = {}
 
     def fake_run(cmd, **kwargs):

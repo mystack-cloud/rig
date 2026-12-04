@@ -1,4 +1,4 @@
-"""Remember the last coding-agent session id under /tmp (cleared on reboot)."""
+"""Remember the last coding-agent session id per State bucket (ADR 0008)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,14 @@ import os
 import re
 from typing import Optional
 
-DEFAULT_SESSION_DIR = "/tmp/.rig/sessions"
+
+def default_session_dir() -> str | None:
+    """Sessions directory of the current State bucket, or None outside a Workspace."""
+    from cli.local_state import current_scope, scope_dir
+
+    scope = current_scope()
+    return scope_dir(scope, "sessions") if scope else None
+
 
 # Strip common VT sequences / CR so script(1) logs parse cleanly.
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\r")
@@ -32,7 +39,7 @@ def _safe_env_name(name: str) -> str:
     return cleaned.strip("-._") or "env"
 
 
-def session_path(env_name: str, directory: str = DEFAULT_SESSION_DIR) -> str:
+def session_path(env_name: str, directory: str) -> str:
     return os.path.join(directory, _safe_env_name(env_name))
 
 
@@ -40,10 +47,11 @@ def remember_last_session(
     env_name: str,
     session_id: str,
     agent_type: str | None = None,
-    directory: str = DEFAULT_SESSION_DIR,
+    directory: str | None = None,
 ) -> None:
     """Persist the last session id for *env_name*."""
-    if not env_name or not session_id:
+    directory = directory or default_session_dir()
+    if not env_name or not session_id or not directory:
         return
     os.makedirs(directory, mode=0o700, exist_ok=True)
     path = session_path(env_name, directory=directory)
@@ -61,11 +69,14 @@ def remember_last_session(
 
 def read_last_session(
     env_name: str,
-    directory: str = DEFAULT_SESSION_DIR,
+    directory: str | None = None,
 ) -> tuple[str, str | None] | None:
     """
     Return ``(session_id, agent_type_or_None)`` for *env_name*, if known.
     """
+    directory = directory or default_session_dir()
+    if not directory:
+        return None
     path = session_path(env_name, directory=directory)
     try:
         with open(path, encoding="utf-8") as handle:
@@ -96,9 +107,12 @@ def read_last_session(
 
 def clear_last_session(
     env_name: str | None = None,
-    directory: str = DEFAULT_SESSION_DIR,
+    directory: str | None = None,
 ) -> None:
     """Remove stored session for one env, or all sessions when *env_name* is None."""
+    directory = directory or default_session_dir()
+    if not directory:
+        return
     if env_name is None:
         try:
             for name in os.listdir(directory):

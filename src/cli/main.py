@@ -44,7 +44,6 @@ from cli.remote_dev import (
     interactive_env_init,
     normalize_cloud_provider,
 )
-from cli.ssh_keys import ssh_key_path as ssh_key_path_for
 from cli.storage import StorageManager
 
 
@@ -227,10 +226,7 @@ def _cmd_attach(args: argparse.Namespace) -> int:
             log.error("Could not resolve environment '%s' (no VM IP found)", name)
             return 1
 
-        ssh_key_path = ssh_key_path_for(env.ssh_key_name)
-        if not os.path.exists(ssh_key_path):
-            log.error("SSH private key not found at %s", ssh_key_path)
-            log.error("Re-run create on this machine, or restore the key before attaching")
+        if not env.ensure_local_key():
             return 1
 
         project = ProjectConfig(os.getcwd())
@@ -365,9 +361,7 @@ def _cmd_exec(args: argparse.Namespace) -> int:
         if not env.resolve_resources() or not env.vm_ip:
             log.error("Could not resolve environment '%s' (no VM IP found)", name)
             return 1
-        if not os.path.exists(ssh_key_path_for(env.ssh_key_name)):
-            log.error("SSH private key not found at %s", ssh_key_path_for(env.ssh_key_name))
-            log.error("Re-run create on this machine, or restore the key before using exec")
+        if not env.ensure_local_key():
             return 1
 
         project = ProjectConfig(os.getcwd())
@@ -472,10 +466,7 @@ def _cmd_ssh(args: argparse.Namespace) -> int:
             log.error("Could not resolve environment '%s' (no VM IP found)", name)
             return 1
 
-        ssh_key_path = ssh_key_path_for(env.ssh_key_name)
-        if not os.path.exists(ssh_key_path):
-            log.error("SSH private key not found at %s", ssh_key_path)
-            log.error("Re-run create on this machine, or restore the key before connecting")
+        if not env.ensure_local_key():
             return 1
 
         env.ensure_firewall_access(project_dir=os.getcwd())
@@ -663,10 +654,7 @@ def _cmd_apply(args: argparse.Namespace) -> int:
             log.error("Could not resolve environment '%s' (no VM IP found)", name)
             return 1
 
-        ssh_key_path = ssh_key_path_for(env.ssh_key_name)
-        if not os.path.exists(ssh_key_path):
-            log.error("SSH private key not found at %s", ssh_key_path)
-            log.error("Re-run create on this machine, or restore the key before applying")
+        if not env.ensure_local_key():
             return 1
 
         env.ensure_firewall_access(project_dir=os.getcwd())
@@ -828,7 +816,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
             return 0
         log.info("Remote environments:")
         for env_info in environments:
-            owner = f" [{env_info.get('owner') or 'unknown'}]" if all_ids else ""
+            owner = f" [{env_info.get('owner') or 'unknown'}]"
             log.info("  - %s (%s)%s", env_info.get("name"), env_info.get("status"), owner)
         return 0
     except Exception as e:

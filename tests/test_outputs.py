@@ -7,8 +7,8 @@ import pytest
 import yaml
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
 from cli import outputs as out  # noqa: E402
+from cli.ssh_keys import new_ssh_key_path  # noqa: E402
 
 
 def test_is_sensitive_key_patterns():
@@ -138,9 +138,9 @@ def _apply(tmp_path, kinds, captured_by_kind, run_ok=True):
     env = RemoteDevEnvironment(name="dev-cap")
     env.vm_ip = "203.0.113.20"
     env.ssh_key_name = "dev-cap-key"
-    with open("/tmp/dev-cap-key", "w", encoding="utf-8") as handle:
-        handle.write("key\n")
     env.manager = MagicMock()
+    with open(new_ssh_key_path(env._key_scope(), "dev-cap-key"), "w", encoding="utf-8") as handle:
+        handle.write("key\n")
     order = []
 
     def fake_run(self, playbook_path, extra_vars=None, vault_password=None, stream=False, **kw):
@@ -157,7 +157,7 @@ def _apply(tmp_path, kinds, captured_by_kind, run_ok=True):
             result = env.apply_playbooks(project_dir=str(tmp_path), playbooks=kinds, action="apply", stream=False)
     finally:
         try:
-            os.remove("/tmp/dev-cap-key")
+            os.remove(new_ssh_key_path(env._key_scope(), "dev-cap-key"))
         except OSError:
             pass
     return env, result

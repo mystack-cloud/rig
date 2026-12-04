@@ -21,7 +21,7 @@ import requests
 from cli import log as log
 from cli.live_agent import ASSETS_DIR, LiveAgent
 from cli.ssh_keys import new_ssh_key_path
-from cli.ssh_keys import ssh_key_path as _ssh_key_path
+from cli.ssh_keys import ssh_key_path as local_key_cache_path
 from cli.state_bucket import StateBucketError
 from cli.workspace_user import workspace_home, workspace_user  # (ADR 0006)
 
@@ -665,7 +665,7 @@ def build_rig_ansible_vars(
 
     workspace_name = cfg.get("name") or (env.name if env else "")
     ssh_key_name = (env.ssh_key_name if env else None) or ""
-    ssh_key_path = _ssh_key_path(ssh_key_name) if ssh_key_name else ""
+    ssh_key_path = env.local_key_path if env and ssh_key_name else ""
     installed_agents, default_agent = configured_agents(project)
 
     vars_out: dict[str, Any] = {
@@ -1766,6 +1766,78 @@ class RemoteDevManager:
             log.warning("Could not save outputs: %s", e)
             return False
 
+    # -- Local key (ADR 0008) ----------------------------------------------
+
+    keys_prefix = "remote-dev/keys"
+
+    def _local_key_object(self, name: str) -> str:
+        """One encrypted Local key object per Environment name (no owner segment)."""
+        return f"{self.keys_prefix}/{name}.enc"
+
+    def save_local_key(self, name: str, private_key: str, shared_key: str) -> bool:
+        """Store *private_key* encrypted with the Workspace's shared data key."""
+        if not self.storage_manager:
+            return False
+        from cli.vault_keys import wrap_with_master_key
+
+        try:
+            if not self._ensure_state_bucket():
+                log.warning("Could not ensure state bucket exists")
+                return False
+            import tempfile
+
+            fd, tmp = tempfile.mkstemp(suffix=".enc")
+            try:
+                with os.fdopen(fd, "w") as f:
+                    f.write(wrap_with_master_key(private_key, shared_key))
+                os.chmod(tmp, 0o600)
+                return bool(self.storage_manager.upload_file(self.state_bucket, tmp, self._local_key_object(name)))
+            finally:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+        except StateBucketError:
+            raise
+        except Exception as e:
+            log.warning("Could not store Local key: %s", e)
+            return False
+
+    def has_local_key(self, name: str) -> bool:
+        """True when an encrypted Local key is stored for *name*."""
+        if not self.storage_manager or not self._state_bucket_present():
+            return False
+        key = self._local_key_object(name)
+        # Listing, not download: download_file retries "not found" for ~30s.
+        return key in self.storage_manager.list_objects(self.state_bucket, key)
+
+    def load_local_key(self, name: str, shared_key: str) -> str | None:
+        """The decrypted Local key for *name*, or None when none is stored.
+
+        Raises ``ValueError`` when an object exists but *shared_key* cannot open it.
+        """
+        if not self.has_local_key(name):
+            return None
+        assert self.storage_manager is not None  # has_local_key checked
+        key = self._local_key_object(name)
+        import tempfile
+
+        from cli.vault_keys import unwrap_with_master_key
+
+        fd, tmp = tempfile.mkstemp(suffix=".enc")
+        os.close(fd)
+        try:
+            if not self.storage_manager.download_file(self.state_bucket, key, tmp):
+                return None
+            with open(tmp) as f:
+                blob = f.read()
+        finally:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        return unwrap_with_master_key(blob, shared_key)
+
     def find_record(self, name: str) -> dict | None:
         """The stored record of the Environment called *name*, whoever owns it."""
         for record in self._load_state().get("environments", []):
@@ -1799,6 +1871,7 @@ class RemoteDevManager:
                 self.storage_manager.delete_object(self.state_bucket, key)
         self._drop_legacy_record(name)
         self.storage_manager.delete_object(self.state_bucket, self._outputs_key(name))
+        self.storage_manager.delete_object(self.state_bucket, self._local_key_object(name))
         log.debug("State removed for %s", name)
         return True
 
@@ -1956,6 +2029,9 @@ class RemoteDevEnvironment:
 
         # SSH key
         self.ssh_key_name = f"{self.name}-key"
+        # Name of the public key on Hetzner Cloud. New Environments add the
+        # State bucket so Workspaces sharing a Hetzner project don't clash (ADR 0008).
+        self.hetzner_key_name = self.ssh_key_name
         self.ssh_key_id: Any | None = None
         self.ssh_private_key: str | None = None
         self.ssh_public_key: str | None = None
@@ -2076,9 +2152,80 @@ class RemoteDevEnvironment:
             "description": self.boot_snapshot_description,
         }
 
+    def _key_scope(self) -> str | None:
+        """State bucket naming this Environment's local state, or None if unconfigured."""
+        from cli.state_bucket import StateBucketNotConfigured
+
+        try:
+            scope = self.manager.state_bucket
+        except StateBucketNotConfigured:
+            return None
+        return scope if isinstance(scope, str) else None
+
+    @property
+    def local_key_path(self) -> str:
+        """Where this machine caches the decrypted Local key."""
+        return local_key_cache_path(self._key_scope(), self.ssh_key_name)
+
+    def _shared_data_key(self, project_dir: str | None = None) -> str:
+        """The Workspace's shared data key, unlocking with the master key if needed."""
+        from cli import vault_keys
+
+        workspace = project_dir or self.manager._bucket_context()[0]
+        vault_keys.unlock_data_keys(workspace, require_wraps=True)
+        key = vault_keys.read_data_key_file(vault_keys.SHARED_DATA_KEY_PATH)
+        if not key:
+            raise ValueError("Shared data key unavailable")
+        return key
+
+    def publish_local_key(self, project_dir: str | None = None) -> bool:
+        """Store the freshly generated Local key, encrypted, in the State bucket."""
+        if not self.ssh_private_key:
+            return False
+        try:
+            shared = self._shared_data_key(project_dir)
+        except (ValueError, OSError) as exc:
+            log.error("Cannot encrypt the Local key: %s (run 'rig init' to create the shared data key)", exc)
+            return False
+        return self.manager.save_local_key(self.name, self.ssh_private_key, shared)
+
+    def ensure_local_key(self) -> str | None:
+        """Path of the Local key, fetching it from the State bucket if not cached.
+
+        Logs an error and returns None when it is neither cached nor stored.
+        """
+        path = self.local_key_path
+        if os.path.exists(path):
+            return path
+        try:
+            # Only unlock (a master-key prompt) when there is something to decrypt.
+            private_key = (
+                self.manager.load_local_key(self.name, self._shared_data_key())
+                if self.manager.has_local_key(self.name)
+                else None
+            )
+        except ValueError as exc:
+            log.error("Could not decrypt the Local key for '%s': %s", self.name, exc)
+            return None
+        except StateBucketError as exc:
+            log.error("%s", exc)
+            return None
+        if not private_key:
+            log.error(
+                "No Local key for '%s' on this machine or in the State bucket. "
+                "It was created before keys were stored there: delete and re-create it.",
+                self.name,
+            )
+            return None
+        new_ssh_key_path(self._key_scope(), self.ssh_key_name)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as handle:
+            handle.write(private_key if private_key.endswith("\n") else private_key + "\n")
+        return path
+
     def generate_ssh_keys(self):
         """Generate an SSH key pair that can actually log in to the VM."""
-        key_path = new_ssh_key_path(self.ssh_key_name)
+        key_path = new_ssh_key_path(self._key_scope(), self.ssh_key_name)
         try:
             for path in (key_path, f"{key_path}.pub"):
                 if os.path.exists(path):
@@ -2152,7 +2299,7 @@ class RemoteDevEnvironment:
         details["connection"] = {
             "host": details["ip"],
             "user": self.work_user,
-            "ssh_key_path": _ssh_key_path(self.ssh_key_name),
+            "ssh_key_path": self.local_key_path,
         }
         if details.get("status") == "running":
             live = self.live_agents(connect_timeout=5)
@@ -2198,12 +2345,22 @@ class RemoteDevEnvironment:
             log.error("SSH key generation failed")
             return False
 
+        log.debug("Storing Local key in the State bucket")
+        if not self.publish_local_key(project_dir):
+            log.error("Could not store the Local key in the State bucket; not creating the server")
+            return False
+
+        scope = self._key_scope()
+        if scope:
+            self.hetzner_key_name = f"{self.name}-{scope}-key"
+            self.firewall_name = f"{self.name}-{scope}-fw"
+
         log.debug("Registering SSH key with Hetzner")
         if not self.ssh_public_key:
             log.error("SSH public key missing after generation")
             return False
         try:
-            key_result = self.manager.create_ssh_key(self.ssh_key_name, self.ssh_public_key)
+            key_result = self.manager.create_ssh_key(self.hetzner_key_name, self.ssh_public_key)
             self.ssh_key_id = key_result.get("ssh_key", {}).get("id")
             log.debug("SSH key registered (id=%s)", self.ssh_key_id)
         except Exception as e:
@@ -2284,7 +2441,7 @@ class RemoteDevEnvironment:
 
         log.debug("Waiting for SSH")
         self.vm_ip = self.manager.get_vm_ip(str(self.vm_id))
-        identity_file = _ssh_key_path(self.ssh_key_name)
+        identity_file = self.local_key_path
         if self.vm_ip and self.manager.wait_for_ssh(self.vm_ip, timeout=300, identity_file=identity_file):
             log.debug("SSH available at %s", self.vm_ip)
         else:
@@ -2428,9 +2585,8 @@ class RemoteDevEnvironment:
         except Exception as exc:
             log.warning("Could not ensure vscode_browser_password: %s", exc)
 
-        ssh_key_path = _ssh_key_path(self.ssh_key_name)
-        if not os.path.exists(ssh_key_path):
-            log.error("SSH private key not found at %s", ssh_key_path)
+        ssh_key_path = self.ensure_local_key()
+        if not ssh_key_path:
             return False
 
         installed_agents, _default_agent = configured_agents(project)
@@ -2727,6 +2883,14 @@ class RemoteDevEnvironment:
             log.warning("Firewall access refresh failed: %s", exc)
             return False
 
+    def _hetzner_names(self, kind: str, current: str) -> set[str]:
+        """Names a Hetzner firewall/key of this Environment may carry (legacy and scoped)."""
+        names = {current, f"{self.name}-{kind}"}
+        scope = self._key_scope()
+        if scope:
+            names.add(f"{self.name}-{scope}-{kind}")
+        return names
+
     def resolve_resources(self) -> bool:
         """
         Populate vm_id / firewall_id / ssh_key_id from saved state or Hetzner API.
@@ -2755,12 +2919,12 @@ class RemoteDevEnvironment:
                         break
             if not self.firewall_id:
                 for fw in self.manager._request("GET", "/firewalls").get("firewalls", []):
-                    if fw.get("name") == self.firewall_name:
+                    if fw.get("name") in self._hetzner_names("fw", self.firewall_name):
                         self.firewall_id = fw.get("id")
                         break
             if not self.ssh_key_id:
                 for key in self.manager._request("GET", "/ssh_keys").get("ssh_keys", []):
-                    if key.get("name") == self.ssh_key_name:
+                    if key.get("name") in self._hetzner_names("key", self.hetzner_key_name):
                         self.ssh_key_id = key.get("id")
                         break
         except Exception as exc:
@@ -2789,12 +2953,9 @@ class RemoteDevEnvironment:
             log.debug("Skipping destroy playbooks (no VM IP)")
             return False
 
-        ssh_key_path = _ssh_key_path(self.ssh_key_name)
-        if not os.path.exists(ssh_key_path):
-            log.warning(
-                "Skipping destroy playbooks (SSH key missing at %s)",
-                ssh_key_path,
-            )
+        ssh_key_path = self.ensure_local_key()
+        if not ssh_key_path:
+            log.warning("Skipping destroy playbooks (no Local key)")
             return False
 
         project = ProjectConfig(project_dir)
@@ -2885,8 +3046,7 @@ class RemoteDevEnvironment:
         self.manager._delete_state(self.name)
 
         log.debug("Cleaning up local SSH keys and config host")
-        for key_file in {_ssh_key_path(self.ssh_key_name), f"/tmp/{self.ssh_key_name}"}:
-            subprocess.run(["rm", "-f", key_file, f"{key_file}.pub"], capture_output=True)
+        subprocess.run(["rm", "-f", self.local_key_path, f"{self.local_key_path}.pub"], capture_output=True)
         try:
             self.remove_ssh_config_host()
         except OSError:
@@ -2896,7 +3056,7 @@ class RemoteDevEnvironment:
         """Get information needed to connect to the VM"""
         return {
             "vm_ip": self.vm_ip,
-            "ssh_key_path": _ssh_key_path(self.ssh_key_name),
+            "ssh_key_path": self.local_key_path,
             "username": "root",  # Hetzner uses root by default for Ubuntu
             "vm_name": self.vm_name,
             "region": self.region,
@@ -3016,7 +3176,7 @@ class RemoteDevEnvironment:
         print(f"\n=== Installing {agent_type} agent on remote VM ===")
 
         # SSH key path
-        ssh_key_path = _ssh_key_path(self.ssh_key_name)
+        ssh_key_path = self.local_key_path
 
         # Agent installation script
         install_script = f"""
@@ -3231,7 +3391,7 @@ echo "Agent installation complete!"
             project.load()
             _installed, agent_type = configured_agents(project)
 
-        ssh_key_path = _ssh_key_path(self.ssh_key_name)
+        ssh_key_path = self.local_key_path
         remote_cmd = self.agent_remote_command(agent_type, extra_args=agent_args, home=self.work_home)
         if persist:
             from cli.agents import normalize_agent_type
@@ -3283,7 +3443,7 @@ echo "Agent installation complete!"
         self, remote_cmd: str, *, tty: bool, connect_timeout: int | None = None, user: str | None = None
     ) -> list[str]:
         """SSH argv as the workspace user (or ``user``). ``tty`` allocates a terminal; otherwise the call is batch-mode."""
-        ssh_key_path = _ssh_key_path(self.ssh_key_name)
+        ssh_key_path = self.local_key_path
         cmd = ["ssh"]
         if tty:
             cmd.append("-tt")
@@ -3359,7 +3519,7 @@ echo "Agent installation complete!"
         """Live agents on the VM, or None when the VM cannot be reached."""
         from cli.live_agent import list_script, parse_live_agents
 
-        if not self.vm_ip or not self.ssh_key_name or not os.path.exists(_ssh_key_path(self.ssh_key_name)):
+        if not self.vm_ip or not self.ssh_key_name or not self.ensure_local_key():
             return None
         try:
             result = self.run_remote(list_script(), timeout=connect_timeout + 15, connect_timeout=connect_timeout)
@@ -3428,7 +3588,7 @@ echo "Agent installation complete!"
             remote_cmd = f"mkdir -p {REMOTE_WORKSPACE_ROOT} && cd {REMOTE_WORKSPACE_ROOT} && exec bash -l"
         ssh_cmd = self._interactive_ssh_command(remote_cmd)
         log.info("Connecting to %s", self.name)
-        log.debug("SSH key=%s", _ssh_key_path(self.ssh_key_name))
+        log.debug("SSH key=%s", self.local_key_path)
         log.debug("Remote command=%s", remote_cmd)
 
         session_log = os.path.join("/tmp/.rig", f"ssh-{self.name}.log")
@@ -3493,7 +3653,7 @@ echo "Agent installation complete!"
             raise RuntimeError("VM IP and SSH key are required for SSH config")
 
         alias = self.ssh_host_alias()
-        key_path = _ssh_key_path(self.ssh_key_name)
+        key_path = self.local_key_path
         config_path = os.path.expanduser(ssh_config_path or "~/.ssh/config")
         os.makedirs(os.path.dirname(config_path), mode=0o700, exist_ok=True)
 
@@ -3624,7 +3784,7 @@ echo "Agent installation complete!"
             log.error("VM not ready for VS Code")
             return 1
 
-        ssh_key_path = _ssh_key_path(self.ssh_key_name)
+        ssh_key_path = self.local_key_path
         if not os.path.exists(ssh_key_path):
             log.error("SSH private key not found at %s", ssh_key_path)
             log.error("Re-run create on this machine, or restore the key before opening VS Code")
@@ -3713,7 +3873,7 @@ echo "Agent installation complete!"
         installed_agents, agent_type = configured_agents(project)
         return {
             "vm_ip": self.vm_ip,
-            "ssh_key_path": _ssh_key_path(self.ssh_key_name),
+            "ssh_key_path": self.local_key_path,
             "agent_type": agent_type,
             "agent_types": installed_agents,
             "remote_command": self.agent_remote_command(agent_type, home=self.work_home),

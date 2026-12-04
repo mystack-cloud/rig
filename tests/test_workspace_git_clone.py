@@ -15,8 +15,6 @@ import uuid
 
 import pytest
 
-from cli.ssh_keys import ssh_key_path as ssh_key_path_for
-
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
@@ -159,7 +157,7 @@ class TestWorkspaceGitClone:
         try:
             ansible_manager = AnsibleManager(project_config)
             ansible_manager.configure(test_workspace_dir)
-            ssh_key_path = ssh_key_path_for(env.ssh_key_name)
+            ssh_key_path = env.local_key_path
             ansible_manager.setup_inventory(vm_ip=env.vm_ip, ssh_key_path=ssh_key_path, username="root")
             ansible_manager.setup_playbook(custom_tasks=_clone_tasks())
             assert os.path.exists(ansible_manager.playbook_path)
@@ -248,7 +246,7 @@ class TestGitAuthentication:
         try:
             ansible_manager = AnsibleManager(project_config)
             ansible_manager.configure(test_workspace_dir)
-            ssh_key_path = ssh_key_path_for(env.ssh_key_name)
+            ssh_key_path = env.local_key_path
             ansible_manager.setup_inventory(vm_ip=env.vm_ip, ssh_key_path=ssh_key_path, username="root")
             ansible_manager.setup_playbook(custom_tasks=_clone_tasks())
             playbook_ok = ansible_manager.run_playbook(
@@ -266,3 +264,9 @@ class TestGitAuthentication:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])
+
+
+@pytest.fixture(autouse=True)
+def _no_state_bucket_for_local_key(monkeypatch):
+    """These VMs live and die inside one test: the key never needs the State bucket."""
+    monkeypatch.setattr(RemoteDevEnvironment, "publish_local_key", lambda self, project_dir=None: True)
