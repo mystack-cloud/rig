@@ -177,11 +177,11 @@
 <text class="l7" x="24" y="219" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig mcp add github</text>
 <rect class="l7c" x="40.8" y="205" width="900" height="22" fill="#0d0d0d"/>
 <rect class="l7u" x="40.8" y="206" width="8" height="17" fill="#e5e5e5"/>
-<text class="l8" x="24" y="241" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>github added to all agents</text>
+<text class="l8" x="24" y="241" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>github configured</text>
 <text class="l9" x="24" y="263" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig mcp add stripe</text>
 <rect class="l9c" x="40.8" y="249" width="900" height="22" fill="#0d0d0d"/>
 <rect class="l9u" x="40.8" y="250" width="8" height="17" fill="#e5e5e5"/>
-<text class="l10" x="24" y="285" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>stripe added to all agents</text>
+<text class="l10" x="24" y="285" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>stripe configured</text>
 <text class="l11" x="24" y="307" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>rig create</text>
 <rect class="l11c" x="40.8" y="293" width="900" height="22" fill="#0d0d0d"/>
 <rect class="l11u" x="40.8" y="294" width="8" height="17" fill="#e5e5e5"/>
