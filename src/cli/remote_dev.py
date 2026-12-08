@@ -406,6 +406,17 @@ def rig_filter_plugins_path(existing: str | None = None) -> str:
     return os.pathsep.join(p for p in (own, existing) if p)
 
 
+RIG_SAY_MARKER = "@@rig-say@@ "
+
+
+def rig_action_plugins_path(existing: str | None = None) -> str:
+    """Ansible action-plugin path: rig's own actions (``rig_say``), then any already configured."""
+    from cli.ansible_actions import rig_say
+
+    own = os.path.dirname(os.path.abspath(rig_say.__file__))
+    return os.pathsep.join(p for p in (own, existing) if p)
+
+
 BUNDLED_ROLES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "roles")
 
 
@@ -6270,6 +6281,9 @@ class AnsibleManager:
         # and retry. Anything the user already set in the environment wins.
         for key, value in ANSIBLE_SSH_DEFAULTS.items():
             self.ansible_env.setdefault(key, value)
+        self.ansible_env["ANSIBLE_ACTION_PLUGINS"] = rig_action_plugins_path(
+            self.ansible_env.get("ANSIBLE_ACTION_PLUGINS")
+        )
         if os.path.basename(playbook_path) == ProjectConfig.AUTHORIZE_YAML:
             from cli.mcp import legacy_files_with_servers, legacy_warning
 
@@ -6312,7 +6326,10 @@ class AnsibleManager:
             collected: list[str] = []
             assert process.stdout is not None
             for line in process.stdout:
-                if show_tasks:
+                if line.startswith(RIG_SAY_MARKER):
+                    # ``rig_say`` messages are shown at every verbosity.
+                    log.info("%s", self._redact_secrets(line[len(RIG_SAY_MARKER) :].rstrip()))
+                elif show_tasks:
                     print(line, end="")
                 collected.append(line)
             returncode = process.wait(timeout=1800)

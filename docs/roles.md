@@ -79,3 +79,15 @@ Bundled roles are searched last on the role path, after `.rig/local_roles` and `
 ## Writing your own
 
 Put roles in `.rig/local_roles/` and call them from `configure.yml` or `materialize.yml`, which you own. Name them anything but `rig_*`.
+
+### Showing a message while a playbook runs
+
+Task output stays hidden unless you pass `-v`, which also prints every `debug` result. To tell the person running rig something (a URL to open, a code to enter, a step that is slow), use `rig_say` in any playbook or role rig runs:
+
+```yaml
+- name: Tell the user where to sign in
+  rig_say:
+    msg: "Open {{ verification_url }} and enter {{ user_code }}"
+```
+
+The message is shown at the default verbosity as one plain line (hidden only by `-q`), with vaulted values masked. Nothing else about the task is printed. It needs no setup: rig adds its own action plugin to every playbook run.
