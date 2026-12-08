@@ -325,7 +325,7 @@ Override with `--force-playbooks` / `--force-system` (force provision+configure)
 
 ## CLI
 
-Global: `-v` playbook tasks and debug · `-vv`/`-vvv`/`-vvvv` ansible verbosity · `-q` warnings/errors only · `--version`. A failed task is shown without `-v`. A playbook task can print a message without `-v` using `rig_say: {msg: "..."}` (see [docs/roles.md](docs/roles.md#showing-a-message-while-a-playbook-runs)).
+Global: `-v` playbook tasks and debug · `-vv`/`-vvv`/`-vvvv` ansible verbosity · `-q` warnings/errors only · `--version`. A failed task is shown without `-v`. Tag a playbook task `rig_message` to show its name without `-v` (see [docs/roles.md](docs/roles.md#showing-a-message-while-a-playbook-runs)).
 
 | Command | Args | Notes |
 | --- | --- | --- |

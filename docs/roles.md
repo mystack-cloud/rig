@@ -82,12 +82,12 @@ Put roles in `.rig/local_roles/` and call them from `configure.yml` or `material
 
 ### Showing a message while a playbook runs
 
-Task output stays hidden unless you pass `-v`, which also prints every `debug` result. To tell the person running rig something (a URL to open, a code to enter, a step that is slow), use `rig_say` in any playbook or role rig runs:
+Task output stays hidden unless you pass `-v`, which also prints every `debug` result. To tell the person running rig something (a URL to open, a code to enter, a slow step), tag the task `rig_message` in any playbook or role rig runs:
 
 ```yaml
-- name: Tell the user where to sign in
-  rig_say:
-    msg: "Open {{ verification_url }} and enter {{ user_code }}"
+- name: Open {{ verification_url }} and enter {{ user_code }}
+  some.module: ...
+  tags: [rig_message]
 ```
 
-The message is shown at the default verbosity as one plain line (hidden only by `-q`), with vaulted values masked. Nothing else about the task is printed. It needs no setup: rig adds its own action plugin to every playbook run.
+When the task succeeds, its name is shown at the default verbosity as one plain line (hidden only by `-q`), once per task however many hosts ran it, with vaulted values masked. Nothing else about the task is printed. Skipped and failed tasks show no message (a failure is reported as usual). The tag is ordinary Ansible, so the playbook runs unchanged under plain `ansible-playbook`; rig enables its own callback plugin for its runs.
