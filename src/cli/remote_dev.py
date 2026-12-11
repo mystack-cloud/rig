@@ -406,6 +406,17 @@ def rig_filter_plugins_path(existing: str | None = None) -> str:
     return os.pathsep.join(p for p in (own, existing) if p)
 
 
+RIG_MESSAGE_MARKER = "@@rig-message@@ "
+
+
+def rig_callback_plugins_path(existing: str | None = None) -> str:
+    """Ansible callback-plugin path: rig's own callbacks (``rig_message``), then any already configured."""
+    from cli.ansible_callbacks import rig_message
+
+    own = os.path.dirname(os.path.abspath(rig_message.__file__))
+    return os.pathsep.join(p for p in (own, existing) if p)
+
+
 BUNDLED_ROLES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "roles")
 
 
@@ -6270,6 +6281,13 @@ class AnsibleManager:
         # and retry. Anything the user already set in the environment wins.
         for key, value in ANSIBLE_SSH_DEFAULTS.items():
             self.ansible_env.setdefault(key, value)
+        self.ansible_env["ANSIBLE_CALLBACK_PLUGINS"] = rig_callback_plugins_path(
+            self.ansible_env.get("ANSIBLE_CALLBACK_PLUGINS")
+        )
+        # Notification callbacks must be enabled by name; keep any the user already enabled.
+        self.ansible_env["ANSIBLE_CALLBACKS_ENABLED"] = ",".join(
+            p for p in (self.ansible_env.get("ANSIBLE_CALLBACKS_ENABLED"), "rig_message") if p
+        )
         if os.path.basename(playbook_path) == ProjectConfig.AUTHORIZE_YAML:
             from cli.mcp import legacy_files_with_servers, legacy_warning
 
@@ -6312,7 +6330,10 @@ class AnsibleManager:
             collected: list[str] = []
             assert process.stdout is not None
             for line in process.stdout:
-                if show_tasks:
+                if line.startswith(RIG_MESSAGE_MARKER):
+                    # Names of tasks tagged ``rig_message`` are shown at every verbosity.
+                    log.info("%s", self._redact_secrets(line[len(RIG_MESSAGE_MARKER) :].rstrip()))
+                elif show_tasks:
                     print(line, end="")
                 collected.append(line)
             returncode = process.wait(timeout=1800)

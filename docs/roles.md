@@ -79,3 +79,15 @@ Bundled roles are searched last on the role path, after `.rig/local_roles` and `
 ## Writing your own
 
 Put roles in `.rig/local_roles/` and call them from `configure.yml` or `materialize.yml`, which you own. Name them anything but `rig_*`.
+
+### Showing a message while a playbook runs
+
+Task output stays hidden unless you pass `-v`, which also prints every `debug` result. To tell the person running rig something (a URL to open, a code to enter, a slow step), tag the task `rig_message` in any playbook or role rig runs:
+
+```yaml
+- name: Open {{ verification_url }} and enter {{ user_code }}
+  some.module: ...
+  tags: [rig_message]
+```
+
+When the task succeeds, its name is shown at the default verbosity as one plain line (hidden only by `-q`), once per task however many hosts ran it, with vaulted values masked. Nothing else about the task is printed. Skipped and failed tasks show no message (a failure is reported as usual). The tag is ordinary Ansible, so the playbook runs unchanged under plain `ansible-playbook`; rig enables its own callback plugin for its runs.
