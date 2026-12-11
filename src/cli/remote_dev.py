@@ -6331,7 +6331,7 @@ class AnsibleManager:
             assert process.stdout is not None
             for line in process.stdout:
                 if line.startswith(RIG_MESSAGE_MARKER):
-                    # Names of tasks tagged ``rig_message`` are shown at every verbosity.
+                    # Messages (``debug`` with ``verbosity: 0``, ``pause`` prompts) show at every verbosity.
                     log.info("%s", self._redact_secrets(line[len(RIG_MESSAGE_MARKER) :].rstrip()))
                 elif show_tasks:
                     print(line, end="")

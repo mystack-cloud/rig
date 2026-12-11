@@ -1,4 +1,4 @@
-"""Tasks tagged ``rig_message`` reach the user without ``-v``."""
+"""``debug`` (verbosity 0) and ``pause`` messages reach the user without ``-v``."""
 
 import os
 import shutil
@@ -22,15 +22,17 @@ _PLAYBOOK = (
     "  gather_facts: false\n"
     "  vars: {code: ABCD}\n"
     "  tasks:\n"
-    "    - name: Enter {{ code }}\\n  at the site\n"
-    "      ping:\n"
-    "      tags: [rig_message]\n"
-    "    - name: Quiet task\n"
-    "      ping:\n"
-    "    - name: Tagged but skipped\n"
-    "      ping:\n"
+    "    - debug:\n"
+    "        msg: |\n"
+    "          Enter {{ code }}\n"
+    "          at the site\n"
+    "        verbosity: 0\n"
+    "    - debug:\n"
+    "        msg: Quiet, verbosity not written out\n"
+    "    - debug:\n"
+    "        msg: Skipped\n"
+    "        verbosity: 0\n"
     "      when: false\n"
-    "      tags: [rig_message]\n"
 )
 
 
@@ -51,16 +53,16 @@ def _run_playbook(tmp_path, *extra):
     )
 
 
-def test_tagged_task_name_is_printed_once_across_hosts(tmp_path):
+def test_debug_message_is_printed_once_across_hosts(tmp_path):
     if shutil.which("ansible-playbook") is None:
         pytest.skip("ansible-playbook not installed")
     result = _run_playbook(tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     lines = [ln for ln in result.stdout.splitlines() if ln.startswith(RIG_MESSAGE_MARKER)]
-    assert lines == [f"{RIG_MESSAGE_MARKER}Enter ABCD at the site"]
+    assert lines == [f"{RIG_MESSAGE_MARKER}Enter ABCD", f"{RIG_MESSAGE_MARKER}at the site"]
 
 
-def test_playbook_with_the_tag_runs_under_plain_ansible(tmp_path):
+def test_playbook_runs_under_plain_ansible(tmp_path):
     if shutil.which("ansible-playbook") is None:
         pytest.skip("ansible-playbook not installed")
     (tmp_path / "pb.yml").write_text(_PLAYBOOK)
@@ -83,7 +85,7 @@ class _Proc:
         return 0
 
 
-def test_stream_shows_tagged_messages_without_verbose_and_redacts_secrets(tmp_path, monkeypatch, capsys):
+def test_stream_shows_messages_without_verbose_and_redacts_secrets(tmp_path, monkeypatch, capsys):
     rig_log.configure_logging()
     cfg = ProjectConfig(str(tmp_path))
     cfg.init(name="msg", agent_type="opencode")
@@ -120,65 +122,65 @@ def test_stream_shows_tagged_messages_without_verbose_and_redacts_secrets(tmp_pa
 
 
 class _Task:
-    def __init__(self, uuid, tags, name="Do it"):
+    def __init__(self, uuid, action="debug", args=None):
         self._uuid = uuid
-        self.tags = tags
-        self._name = name
-
-    def get_name(self):
-        return self._name
+        self.action = action
+        self.args = args or {}
 
 
 class _Result:
-    def __init__(self, task, task_name=None):
+    def __init__(self, task, msg=None):
         self._task = task
-        if task_name is not None:
-            self.task_name = task_name
+        self._result = {"msg": msg} if msg is not None else {}
 
 
-def test_callback_prints_tagged_tasks_once_and_ignores_the_rest():
+def _callback():
     from cli.ansible_callbacks.rig_message import CallbackModule
 
     shown = []
     callback = CallbackModule()
     callback._display.display = lambda text, *a, **k: shown.append(text)
-
-    callback.v2_runner_on_ok(_Result(_Task("a", ["rig_message"]), task_name="Open  the\n page"))
-    callback.v2_runner_on_ok(_Result(_Task("a", ["rig_message"]), task_name="Open the page"))
-    callback.v2_runner_on_ok(_Result(_Task("b", ["other"])))
-    callback.v2_runner_on_ok(_Result(_Task("c", None)))
-    callback.v2_runner_on_ok(_Result(_Task("d", ["rig_message"], name="Fallback name")))
-
-    assert shown == [f"{RIG_MESSAGE_MARKER}Open the page", f"{RIG_MESSAGE_MARKER}Fallback name"]
+    return callback, shown
 
 
-class _PauseTask(_Task):
-    def __init__(self, uuid, action="ansible.builtin.pause", prompt="Press enter", tags=None, name="Wait"):
-        super().__init__(uuid, tags, name)
-        self.action = action
-        self.args = {"prompt": prompt} if prompt is not None else {"seconds": 5}
+def test_callback_shows_debug_only_with_explicit_verbosity_zero_and_once():
+    callback, shown = _callback()
+    zero = {"verbosity": 0}
+
+    callback.v2_runner_on_ok(_Result(_Task("a", args=zero), "Open  the\n page"))
+    callback.v2_runner_on_ok(_Result(_Task("a", args=zero), "Open the page"))  # second host
+    callback.v2_runner_on_ok(_Result(_Task("b", "ansible.builtin.debug", {"verbosity": "0"}), ["one", "two"]))
+    callback.v2_runner_on_ok(_Result(_Task("c", args={}), "hidden: verbosity not written out"))
+    callback.v2_runner_on_ok(_Result(_Task("d", args={"verbosity": 1}), "hidden: needs -v"))
+    callback.v2_runner_on_ok(_Result(_Task("e", args={"verbosity": "x"}), "hidden: not a number"))
+    callback.v2_runner_on_ok(_Result(_Task("f", "ping", zero), "hidden: not debug"))
+    callback.v2_runner_on_ok(_Result(_Task("g", args=zero)))  # debug with var=, no msg
+    callback.v2_runner_on_ok(_Result(_Task("h", args=zero), "  \n "))
+
+    assert shown == [f"{RIG_MESSAGE_MARKER}{t}" for t in ("Open the", "page", "one", "two")]
 
 
 def test_callback_shows_pause_prompt_before_the_task_blocks():
-    from cli.ansible_callbacks.rig_message import CallbackModule
+    callback, shown = _callback()
 
-    shown = []
-    callback = CallbackModule()
-    callback._display.display = lambda text, *a, **k: shown.append(text)
-
-    callback.v2_playbook_on_task_start(_PauseTask("p", prompt="Log in at\n https://x.test,  then press Enter"), False)
-    callback.v2_playbook_on_task_start(_PauseTask("p", prompt="Log in at https://x.test, then press Enter"), False)
-    callback.v2_playbook_on_task_start(_PauseTask("q", action="pause", prompt="Second"), False)
-    callback.v2_playbook_on_task_start(_PauseTask("r", prompt=None), False)  # timed pause: nothing to answer
-    callback.v2_playbook_on_task_start(_PauseTask("s", action="ping", prompt="x"), False)
+    callback.v2_playbook_on_task_start(
+        _Task("p", "ansible.builtin.pause", {"prompt": "Log in at\n https://x.test"}), False
+    )
+    callback.v2_playbook_on_task_start(
+        _Task("p", "ansible.builtin.pause", {"prompt": "Log in at https://x.test"}), False
+    )
+    callback.v2_playbook_on_task_start(_Task("q", "pause", {"prompt": "Second"}), False)
+    callback.v2_playbook_on_task_start(_Task("r", "pause", {"seconds": 5}), False)  # timed: nothing to answer
+    callback.v2_playbook_on_task_start(_Task("s", "ping", {"prompt": "x"}), False)
+    callback.v2_playbook_on_task_start(
+        _Task("t", "debug", {"msg": "m", "verbosity": 0}), False
+    )  # shown on ok, not start
 
     assert shown == [
-        f"{RIG_MESSAGE_MARKER}Log in at https://x.test, then press Enter",
+        f"{RIG_MESSAGE_MARKER}Log in at",
+        f"{RIG_MESSAGE_MARKER}https://x.test",
         f"{RIG_MESSAGE_MARKER}Second",
     ]
-    # A tagged pause is not printed a second time when it finishes.
-    callback.v2_runner_on_ok(_Result(_PauseTask("p", tags=["rig_message"])))
-    assert len(shown) == 2
 
 
 def test_pause_prompt_reaches_the_user_in_a_real_playbook(tmp_path):
