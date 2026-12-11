@@ -75,3 +75,7 @@ _Avoid_: Project, selection
 **Bundled role**:
 An Ansible role that ships inside rig and is called by the playbooks rig generates, so those playbooks stay short. A Workspace's own roles take precedence over a bundled role of the same name.
 _Avoid_: Built-in role, rig module, Galaxy role (that is one installed from Ansible Galaxy)
+
+**Message**:
+Text a playbook shows the person running rig, at the default verbosity. A Message that also waits for the person to press Enter is a prompt.
+_Avoid_: Notice, banner, output

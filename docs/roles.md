@@ -82,12 +82,21 @@ Put roles in `.rig/local_roles/` and call them from `configure.yml` or `material
 
 ### Showing a message while a playbook runs
 
-Task output stays hidden unless you pass `-v`, which also prints every `debug` result. To tell the person running rig something (a URL to open, a code to enter, a slow step), tag the task `rig_message` in any playbook or role rig runs:
+Task output stays hidden unless you pass `-v`, which also prints every `debug` result. To tell the person running rig something (a URL to open, a code to enter, a slow step), use a `debug` task with an explicit `verbosity: 0` in any playbook or role rig runs:
 
 ```yaml
-- name: Open {{ verification_url }} and enter {{ user_code }}
-  some.module: ...
-  tags: [rig_message]
+- debug:
+    msg: "Open {{ verification_url }} and enter {{ user_code }}"
+    verbosity: 0
 ```
 
-When the task succeeds, its name is shown at the default verbosity as one plain line (hidden only by `-q`), once per task however many hosts ran it, with vaulted values masked. Nothing else about the task is printed. Skipped and failed tasks show no message (a failure is reported as usual). The tag is ordinary Ansible, so the playbook runs unchanged under plain `ansible-playbook`; rig enables its own callback plugin for its runs.
+When the task succeeds, its `msg` is shown at the default verbosity (hidden only by `-q`), once per task however many hosts ran it, with vaulted values masked. Other `debug` tasks stay hidden, so a task that dumps a value does not leak it; only `verbosity: 0` written out opts in. Skipped and failed tasks show nothing (a failure is reported as usual). These are ordinary Ansible, so the playbook runs unchanged under plain `ansible-playbook`; rig enables its own callback plugin for its runs.
+
+A `pause` task with a `prompt` waits for Enter, so its prompt is shown as soon as the task starts (no `verbosity` needed) and rig then waits for you to answer:
+
+```yaml
+- ansible.builtin.pause:
+    prompt: Approve the device in your browser, then press Enter
+```
+
+A `pause` with no `prompt` and no `seconds`/`minutes` also waits for Enter, so its task name is shown instead (or "Press Enter to continue" when it has none). Timed pauses release on their own and stay quiet.
