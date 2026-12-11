@@ -98,3 +98,5 @@ A `pause` task with a `prompt` waits for Enter, so its prompt is shown as soon a
 - ansible.builtin.pause:
     prompt: Approve the device in your browser, then press Enter
 ```
+
+A `pause` with no `prompt` and no `seconds`/`minutes` also waits for Enter, so its task name is shown instead (or "Press Enter to continue" when it has none). Timed pauses release on their own and stay quiet.

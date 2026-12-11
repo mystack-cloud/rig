@@ -171,6 +171,7 @@ def test_callback_shows_pause_prompt_before_the_task_blocks():
     )
     callback.v2_playbook_on_task_start(_Task("q", "pause", {"prompt": "Second"}), False)
     callback.v2_playbook_on_task_start(_Task("r", "pause", {"seconds": 5}), False)  # timed: nothing to answer
+    callback.v2_playbook_on_task_start(_Task("r2", "pause", {"minutes": 1}), False)
     callback.v2_playbook_on_task_start(_Task("s", "ping", {"prompt": "x"}), False)
     callback.v2_playbook_on_task_start(
         _Task("t", "debug", {"msg": "m", "verbosity": 0}), False
@@ -181,6 +182,44 @@ def test_callback_shows_pause_prompt_before_the_task_blocks():
         f"{RIG_MESSAGE_MARKER}https://x.test",
         f"{RIG_MESSAGE_MARKER}Second",
     ]
+
+
+def test_bare_pause_shows_its_task_name_or_a_default():
+    callback, shown = _callback()
+    named = _Task("n", "pause", {})
+    named.name = "Check the page, then continue"
+    callback.v2_playbook_on_task_start(named, False)
+    callback.v2_playbook_on_task_start(_Task("u", "ansible.builtin.pause", {}), False)
+
+    assert shown == [
+        f"{RIG_MESSAGE_MARKER}Check the page, then continue",
+        f"{RIG_MESSAGE_MARKER}Press Enter to continue",
+    ]
+
+
+def test_bare_pause_name_is_templated_in_a_real_playbook(tmp_path):
+    if shutil.which("ansible-playbook") is None:
+        pytest.skip("ansible-playbook not installed")
+    (tmp_path / "pb.yml").write_text(
+        "- hosts: localhost\n  connection: local\n  gather_facts: false\n  vars: {code: ABCD}\n  tasks:\n"
+        "    - name: Enter {{ code }} then continue\n      pause:\n"
+    )
+    env = dict(
+        os.environ,
+        ANSIBLE_CALLBACK_PLUGINS=rig_callback_plugins_path(),
+        ANSIBLE_CALLBACKS_ENABLED="rig_message",
+        ANSIBLE_NOCOLOR="1",
+    )
+    result = subprocess.run(
+        ["ansible-playbook", "-i", "localhost,", str(tmp_path / "pb.yml")],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env=env,
+        input="\n",
+    )
+    lines = [ln for ln in result.stdout.splitlines() if ln.startswith(RIG_MESSAGE_MARKER)]
+    assert lines == [f"{RIG_MESSAGE_MARKER}Enter ABCD then continue"], result.stdout + result.stderr
 
 
 def test_pause_prompt_reaches_the_user_in_a_real_playbook(tmp_path):

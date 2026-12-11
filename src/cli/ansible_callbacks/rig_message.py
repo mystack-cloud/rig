@@ -11,7 +11,9 @@ recognises in the playbook output:
     - pause:                  # shown as soon as it starts, then waits for Enter
         prompt: Approve the device in your browser, then press Enter
 
-Both are ordinary Ansible, so the playbook runs unchanged under plain
+A ``pause`` with neither ``prompt`` nor ``seconds``/``minutes`` also waits for
+Enter, so its task name is shown instead. Timed pauses release on their own and
+stay quiet. Both are ordinary Ansible, so the playbook runs unchanged under plain
 ``ansible-playbook``. Requiring ``verbosity: 0`` keeps existing ``debug`` tasks,
 which may dump values, hidden.
 """
@@ -30,6 +32,7 @@ DOCUMENTATION = """
     description:
       - Prints the msg of a C(debug) task that sets C(verbosity) to 0, once, when it succeeds.
       - Prints the prompt of a C(pause) task as soon as it starts, since it then waits for input.
+      - A C(pause) with no prompt and no seconds or minutes prints its task name, or a default line.
 """
 
 
@@ -72,9 +75,12 @@ class CallbackModule(CallbackBase):
         # ``pause`` blocks on stdin right away, so its prompt cannot wait for the task to finish.
         if _action(task) != "pause":
             return
-        prompt = (getattr(task, "args", None) or {}).get("prompt")
-        if prompt:
-            self._show(task, prompt)
+        args = getattr(task, "args", None) or {}
+        if args.get("prompt"):
+            self._show(task, args["prompt"])
+        elif not (args.get("seconds") or args.get("minutes")):
+            # A bare pause waits for Enter with nothing on screen; the task name says why.
+            self._show(task, getattr(task, "name", None) or "Press Enter to continue")
 
     def v2_runner_on_ok(self, result):
         task = result._task
