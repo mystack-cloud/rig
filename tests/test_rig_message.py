@@ -150,3 +150,57 @@ def test_callback_prints_tagged_tasks_once_and_ignores_the_rest():
     callback.v2_runner_on_ok(_Result(_Task("d", ["rig_message"], name="Fallback name")))
 
     assert shown == [f"{RIG_MESSAGE_MARKER}Open the page", f"{RIG_MESSAGE_MARKER}Fallback name"]
+
+
+class _PauseTask(_Task):
+    def __init__(self, uuid, action="ansible.builtin.pause", prompt="Press enter", tags=None, name="Wait"):
+        super().__init__(uuid, tags, name)
+        self.action = action
+        self.args = {"prompt": prompt} if prompt is not None else {"seconds": 5}
+
+
+def test_callback_shows_pause_prompt_before_the_task_blocks():
+    from cli.ansible_callbacks.rig_message import CallbackModule
+
+    shown = []
+    callback = CallbackModule()
+    callback._display.display = lambda text, *a, **k: shown.append(text)
+
+    callback.v2_playbook_on_task_start(_PauseTask("p", prompt="Log in at\n https://x.test,  then press Enter"), False)
+    callback.v2_playbook_on_task_start(_PauseTask("p", prompt="Log in at https://x.test, then press Enter"), False)
+    callback.v2_playbook_on_task_start(_PauseTask("q", action="pause", prompt="Second"), False)
+    callback.v2_playbook_on_task_start(_PauseTask("r", prompt=None), False)  # timed pause: nothing to answer
+    callback.v2_playbook_on_task_start(_PauseTask("s", action="ping", prompt="x"), False)
+
+    assert shown == [
+        f"{RIG_MESSAGE_MARKER}Log in at https://x.test, then press Enter",
+        f"{RIG_MESSAGE_MARKER}Second",
+    ]
+    # A tagged pause is not printed a second time when it finishes.
+    callback.v2_runner_on_ok(_Result(_PauseTask("p", tags=["rig_message"])))
+    assert len(shown) == 2
+
+
+def test_pause_prompt_reaches_the_user_in_a_real_playbook(tmp_path):
+    if shutil.which("ansible-playbook") is None:
+        pytest.skip("ansible-playbook not installed")
+    (tmp_path / "pb.yml").write_text(
+        "- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
+        "    - pause:\n        prompt: Open the page then press Enter\n"
+    )
+    env = dict(
+        os.environ,
+        ANSIBLE_CALLBACK_PLUGINS=rig_callback_plugins_path(),
+        ANSIBLE_CALLBACKS_ENABLED="rig_message",
+        ANSIBLE_NOCOLOR="1",
+    )
+    result = subprocess.run(
+        ["ansible-playbook", "-i", "localhost,", str(tmp_path / "pb.yml")],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env=env,
+        input="\n",
+    )
+    lines = [ln for ln in result.stdout.splitlines() if ln.startswith(RIG_MESSAGE_MARKER)]
+    assert lines == [f"{RIG_MESSAGE_MARKER}Open the page then press Enter"], result.stdout + result.stderr

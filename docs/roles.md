@@ -91,3 +91,10 @@ Task output stays hidden unless you pass `-v`, which also prints every `debug` r
 ```
 
 When the task succeeds, its name is shown at the default verbosity as one plain line (hidden only by `-q`), once per task however many hosts ran it, with vaulted values masked. Nothing else about the task is printed. Skipped and failed tasks show no message (a failure is reported as usual). The tag is ordinary Ansible, so the playbook runs unchanged under plain `ansible-playbook`; rig enables its own callback plugin for its runs.
+
+A `pause` task with a `prompt` waits for Enter, so its prompt is shown as soon as the task starts (no tag needed) and rig then waits for you to answer:
+
+```yaml
+- ansible.builtin.pause:
+    prompt: Approve the device in your browser, then press Enter
+```
