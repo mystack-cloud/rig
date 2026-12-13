@@ -13,7 +13,7 @@ from typing import Optional
 # Add the src directory to the path so we can import our modules
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + "/..")
 
-from cli import DISTRIBUTION_NAME
+from cli import DISTRIBUTION_NAME, menu
 from cli import log as log
 from cli.config import RigConfig
 from cli.devcontainers import (
@@ -190,6 +190,46 @@ def _attach_name_and_remainder(
     return name, remainder
 
 
+def _environment_choices() -> list[tuple[str, str]]:
+    """(name, status) of the caller's Environments, or [] when they cannot be listed."""
+    try:
+        storage_manager = None
+        try:
+            storage_manager = StorageManager()
+        except ValueError:
+            pass
+        environments = RemoteDevEnvironment(storage_manager=storage_manager).list_environments()
+    except Exception as exc:  # listing is a convenience: never block the command on it
+        log.debug("Could not list Environments for the picker: %s", exc)
+        return []
+    return [(str(e["name"]), str(e.get("status") or "")) for e in environments if e.get("name")]
+
+
+def _env_name_or_pick(*candidates: str | None, question: str = "Which Environment?") -> str | None:
+    """An Environment name given on the command line, else a menu, else the last one used.
+
+    The menu appears only on a terminal and only when several Environments exist.
+    One Environment is used as is. Without a terminal this is the remembered last
+    Environment, as before.
+    """
+    if any(value and str(value).strip() for value in candidates):
+        return resolve_env_name(*candidates)
+    last = resolve_env_name()
+    if not menu.interactive():
+        return last
+    choices = _environment_choices()
+    if not choices:
+        return last
+    if len(choices) == 1:
+        return choices[0][0]
+    names = [name for name, _ in choices]
+    return menu.select_one(
+        question,
+        [(name, f"{name} ({status})" if status else name) for name, status in choices],
+        default=last if last in names else None,
+    )
+
+
 def _cmd_attach(args: argparse.Namespace) -> int:
     _load_credentials()
     hetzner_token = os.getenv("HETZNER_CLOUD_API_TOKEN")
@@ -198,7 +238,7 @@ def _cmd_attach(args: argparse.Namespace) -> int:
         return 1
 
     positional_name, remainder = _attach_name_and_remainder(args)
-    name = resolve_env_name(
+    name = _env_name_or_pick(
         positional_name,
         getattr(args, "name_flag", None),
     )
@@ -340,7 +380,7 @@ def _cmd_exec(args: argparse.Namespace) -> int:
     if not os.getenv("HETZNER_CLOUD_API_TOKEN"):
         log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
         return 1
-    name = resolve_env_name(None, getattr(args, "name_flag", None))
+    name = _env_name_or_pick(None, getattr(args, "name_flag", None))
     if not name:
         log.error("Environment name is required (no last environment remembered)")
         log.info('Usage: rig exec [--name NAME] [--agent AGENT] "PROMPT" | @FILE | -')
@@ -445,7 +485,7 @@ def _cmd_ssh(args: argparse.Namespace) -> int:
         remainder = tokens[1:]
         if remainder and remainder[0] == "--":
             remainder = remainder[1:]
-    name = resolve_env_name(
+    name = _env_name_or_pick(
         positional_name,
         getattr(args, "name_flag", None),
     )
@@ -489,7 +529,7 @@ def _env_for_readonly_cmd(args: argparse.Namespace, usage: str, need_storage: bo
     if not os.getenv("HETZNER_CLOUD_API_TOKEN"):
         log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
         return None, 1
-    name = resolve_env_name(getattr(args, "name", None), getattr(args, "name_flag", None))
+    name = _env_name_or_pick(getattr(args, "name", None), getattr(args, "name_flag", None))
     if not name:
         log.error("Environment name is required (no last environment remembered)")
         log.info("Usage: %s", usage)
@@ -586,7 +626,7 @@ def _cmd_apply(args: argparse.Namespace) -> int:
         log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
         return 1
 
-    name = resolve_env_name(
+    name = _env_name_or_pick(
         getattr(args, "name", None),
         getattr(args, "name_flag", None),
     )
@@ -716,7 +756,7 @@ def _cmd_dev(args: argparse.Namespace) -> int:
         log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
         return 1
 
-    name = resolve_env_name(
+    name = _env_name_or_pick(
         getattr(args, "name", None),
         getattr(args, "name_flag", None),
     )
@@ -844,10 +884,10 @@ def _cmd_delete(args: argparse.Namespace) -> int:
             names.append(args.name)
 
     if not names:
-        last = resolve_env_name()
+        last = _env_name_or_pick(question="Which Environment to delete?")
         if last:
             names.append(last)
-            log.info("Using last environment '%s'", last)
+            log.info("Using environment '%s'", last)
         else:
             log.error("At least one environment name is required (no last environment remembered)")
             log.info("Usage: rig delete [name ...] [--tags TAGS]   or   rig delete --name <name>")
@@ -1281,7 +1321,7 @@ def main(argv=None):
     apply_parser.add_argument(
         "name",
         nargs="?",
-        help="Environment name (defaults to last handled env in /tmp/.rig/last-env)",
+        help="Environment name (omit to pick from a menu when several exist, else the last handled env)",
     )
     apply_parser.add_argument(
         "--name",
@@ -1357,7 +1397,7 @@ def main(argv=None):
     attach_parser.add_argument(
         "name",
         nargs="?",
-        help="Environment name (defaults to last handled env in /tmp/.rig/last-env)",
+        help="Environment name (omit to pick from a menu when several exist, else the last handled env)",
     )
     attach_parser.add_argument(
         "--name",
@@ -1426,7 +1466,7 @@ def main(argv=None):
         "--name",
         dest="name_flag",
         metavar="NAME",
-        help="Environment name (defaults to last handled env in /tmp/.rig/last-env)",
+        help="Environment name (omit to pick from a menu when several exist, else the last handled env)",
     )
     exec_parser.add_argument(
         "--agent",
@@ -1471,7 +1511,7 @@ def main(argv=None):
     dev_parser.add_argument(
         "name",
         nargs="?",
-        help="Environment name (defaults to last handled env in /tmp/.rig/last-env)",
+        help="Environment name (omit to pick from a menu when several exist, else the last handled env)",
     )
     dev_parser.add_argument(
         "--name",
@@ -1525,7 +1565,7 @@ def main(argv=None):
         sub.add_argument(
             "name",
             nargs="?",
-            help="Environment name (defaults to last handled env in /tmp/.rig/last-env)",
+            help="Environment name (omit to pick from a menu when several exist, else the last handled env)",
         )
         sub.add_argument("--name", dest="name_flag", help="Environment name (same as positional)")
         sub.add_argument("--json", action="store_true", help="Machine-readable JSON on stdout")
@@ -1585,7 +1625,7 @@ def main(argv=None):
         "names",
         nargs="*",
         metavar="name",
-        help="Environment name(s) to delete (defaults to last handled env in /tmp/.rig/last-env)",
+        help="Environment name(s) to delete (omit to pick from a menu when several exist, else the last handled env)",
     )
     delete_parser.add_argument(
         "--name",

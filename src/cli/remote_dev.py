@@ -19,6 +19,7 @@ from typing import Any, Optional
 import requests
 
 from cli import log as log
+from cli import menu
 from cli.live_agent import ASSETS_DIR, LiveAgent
 from cli.ssh_keys import new_ssh_key_path
 from cli.ssh_keys import ssh_key_path as local_key_cache_path
@@ -82,6 +83,10 @@ def normalize_editor_type(value: str | None) -> str:
     return editor
 
 
+def _editor_options(editors: Sequence[str]) -> list[tuple[str, str]]:
+    return [(editor, f"{editor} ({EDITOR_LABELS[editor]})") for editor in editors]
+
+
 def prompt_editor(
     default: str = DEFAULT_EDITOR,
     input_fn=None,
@@ -92,6 +97,8 @@ def prompt_editor(
         default = normalize_editor_type(default)
     except ValueError:
         default = DEFAULT_EDITOR
+    if input_fn is None and menu.interactive():
+        return menu.select_one("Editor", _editor_options(SUPPORTED_EDITORS), default=default)
     choices = ", ".join(f"{e} ({EDITOR_LABELS[e]})" for e in SUPPORTED_EDITORS)
     answer = ask(f"Editor [{choices}] [{default}]: ").strip()
     if not answer:
@@ -292,6 +299,8 @@ def prompt_editors(
         defaults = coerce_editor_types(default) or [DEFAULT_EDITOR]
     except ValueError:
         defaults = [DEFAULT_EDITOR]
+    if input_fn is None and menu.interactive():
+        return menu.select_many("Editors to include", _editor_options(SUPPORTED_EDITORS), defaults=defaults)
     print("Editors:")
     for index, editor in enumerate(SUPPORTED_EDITORS, start=1):
         print(f"  {index}. {editor} ({EDITOR_LABELS[editor]})")
@@ -325,6 +334,8 @@ def prompt_default_editor(
             candidate = None
         if candidate in editors:
             preferred = candidate
+    if input_fn is None and menu.interactive():
+        return menu.select_one("Default editor for rig dev", _editor_options(editors), default=preferred)
     by_number = {str(index): editor for index, editor in enumerate(SUPPORTED_EDITORS, start=1) if editor in editors}
     print("Default editor for rig dev:")
     for number, editor in by_number.items():
@@ -5111,6 +5122,39 @@ def _prompt(message: str, default: str | None = None, input_fn=None) -> str:
     return default or ""
 
 
+def _select_projects(projects: list[dict[str, str]], current: str | None, input_fn=None) -> list[dict[str, str]]:
+    """Ask which git projects the Workspace includes: a checkbox menu on a terminal, else a text prompt."""
+
+    def _project_label(project: dict[str, str]) -> str:
+        marker = " (current)" if current and project["path"] == current else ""
+        url = f" — {project['url']}" if project.get("url") else ""
+        return f"{project['name']}{marker}{url}"
+
+    default_selection = "all"
+    if current:
+        current_name = os.path.basename(current)
+        if any(project["name"] == current_name for project in projects):
+            default_selection = current_name
+
+    if input_fn is None and menu.interactive():
+        preselected = [
+            index
+            for index, project in enumerate(projects)
+            if default_selection == "all" or project["name"] == default_selection
+        ]
+        picked = menu.select_many(
+            "Projects to include",
+            [(index, _project_label(project)) for index, project in enumerate(projects)],
+            defaults=preselected,
+        )
+        return [projects[index] for index in picked]
+    print("Projects found:")
+    for index, project in enumerate(projects, start=1):
+        print(f"  {index}. {_project_label(project)}")
+    selection = _prompt("Projects to include (numbers, names, or all)", default_selection, input_fn)
+    return _parse_selection(selection, projects)
+
+
 def _parse_selection(answer: str, projects: list[dict[str, str]]) -> list[dict[str, str]]:
     """Parse 'all', indexes, or names into selected projects."""
     answer = answer.strip().lower()
@@ -5491,24 +5535,7 @@ def interactive_env_init(
             return False
         selected: list[dict[str, str]] = []
     else:
-        print("Projects found:")
-        for index, project in enumerate(projects, start=1):
-            marker = " (current)" if current and project["path"] == current else ""
-            url = f" — {project['url']}" if project.get("url") else ""
-            print(f"  {index}. {project['name']}{marker}{url}")
-
-        default_selection = "all"
-        if current:
-            current_name = os.path.basename(current)
-            if any(project["name"] == current_name for project in projects):
-                default_selection = current_name
-
-        selection = _prompt(
-            "Projects to include (numbers, names, or all)",
-            default_selection,
-            input_fn,
-        )
-        selected = _parse_selection(selection, projects)
+        selected = _select_projects(projects, current, input_fn)
         if not selected:
             print("Error: no projects selected")
             return False

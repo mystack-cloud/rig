@@ -296,6 +296,8 @@ destroy playbooks:
 
 Put secret-free installs in `configure.yml` (cached). Put clone/setup that needs credentials in `materialize.yml`.
 
+Leave the name out on a terminal and rig shows a menu of your Environments (Up/Down or `j`/`k` to move, Space or Enter to choose, Ctrl-C to cancel), with the last one used pre-selected. One Environment is used without asking. This applies to `attach`, `exec`, `ssh`, `apply`, `dev`, `describe` and `delete`. Selection dialogs in `rig init` (agents, editors, projects) and the Dev Container picker use the same keys, with Space toggling in multiple-choice ones. Without a terminal (pipes, CI) nothing changes: the last Environment is used and the questions stay plain text prompts.
+
 Last env name is remembered per State bucket in `~/.local/state/rig/<state-bucket>/last-env` (used when `name` is omitted), so a bare command only ever means an Environment of the current Workspace.
 
 After you leave an agent TTY, rig captures the printed session / resume id (when the agent prints one) under `~/.local/state/rig/<state-bucket>/sessions/<env>`. A later bare `rig attach` reopens that session (`--session` for OpenCode, `--resume` for Claude Code / Cursor). Pass `-c` / `--session` / `--resume` to override.
