@@ -62,7 +62,8 @@ def select_one(message: str, options: Sequence[Option], default: Any = None) -> 
 
     from prompt_toolkit.key_binding import merge_key_bindings
 
-    question.application.key_bindings = merge_key_bindings([question.application.key_bindings, extra])
+    existing = question.application.key_bindings
+    question.application.key_bindings = merge_key_bindings([existing, extra] if existing else [extra])
     return question.unsafe_ask()
 
 
