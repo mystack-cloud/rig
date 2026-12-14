@@ -11,6 +11,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from cli import menu
+
 
 @dataclass(frozen=True)
 class DevTarget:
@@ -95,7 +97,7 @@ def choose_target(
     requested: str | None,
     select: bool,
     interactive: bool,
-    input_fn: Callable[[str], str] = input,
+    input_fn: Callable[[str], str] | None = None,
 ) -> DevTarget | None:
     """Pick the Dev target to open, or None when there is no Dev Container.
 
@@ -123,6 +125,10 @@ def choose_target(
     default = candidates[0]
     if remembered is not None and remembered in candidates:
         default = remembered
+    if input_fn is None and menu.interactive():
+        chosen = menu.select_one("Open which Dev Container?", [(t, t.label) for t in candidates], default=default)
+        return chosen
+    input_fn = input_fn or input
     for index, target in enumerate(candidates, 1):
         print(f"  {index}) {target.label}")
     while True:

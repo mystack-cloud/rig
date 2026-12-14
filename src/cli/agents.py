@@ -19,6 +19,8 @@ import os
 from collections.abc import Callable, Sequence
 from typing import Any, Optional
 
+from cli import menu
+
 SUPPORTED_AGENTS = ("opencode", "claude", "cursor")
 
 AGENT_LABELS = {
@@ -279,6 +281,10 @@ def ensure_agent_scaffold(
     return created
 
 
+def _agent_options(agents: Sequence[str]) -> list[tuple[str, str]]:
+    return [(agent, f"{agent} ({AGENT_LABELS[agent]})") for agent in agents]
+
+
 def prompt_coding_agent(
     default: str = "opencode",
     input_fn: Callable[..., str] | None = None,
@@ -289,6 +295,8 @@ def prompt_coding_agent(
         default = normalize_agent_type(default)
     except ValueError:
         default = "opencode"
+    if input_fn is None and menu.interactive():
+        return menu.select_one("Coding agent", _agent_options(SUPPORTED_AGENTS), default=default)
     choices = ", ".join(f"{a} ({AGENT_LABELS[a]})" for a in SUPPORTED_AGENTS)
     answer = ask(f"Coding agent [{choices}] [{default}]: ").strip()
     if not answer:
@@ -486,6 +494,8 @@ def prompt_coding_agents(
         defaults = coerce_agent_types(default) or ["opencode"]
     except ValueError:
         defaults = ["opencode"]
+    if input_fn is None and menu.interactive():
+        return menu.select_many("Coding agents to include", _agent_options(SUPPORTED_AGENTS), defaults=defaults)
     print("Coding agents:")
     for index, agent in enumerate(SUPPORTED_AGENTS, start=1):
         print(f"  {index}. {agent} ({AGENT_LABELS[agent]})")
@@ -516,6 +526,8 @@ def prompt_default_agent(
             candidate = None
         if candidate in agents:
             preferred = candidate
+    if input_fn is None and menu.interactive():
+        return menu.select_one("Default agent for rig attach", _agent_options(agents), default=preferred)
     by_number = {str(index): agent for index, agent in enumerate(SUPPORTED_AGENTS, start=1) if agent in agents}
     print("Default agent for rig attach:")
     for number, agent in by_number.items():
