@@ -3,9 +3,9 @@
 .scroll text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:14px}
 @keyframes l0v{0%,1.268%{opacity:0}1.278%,99.155%{opacity:1}99.165%,100%{opacity:0}}
 .l0{opacity:0;animation:l0v 47.32s linear infinite}
-@keyframes l0c{0%,1.268%{transform:translateX(0);animation-timing-function:steps(23)}3.941%{transform:translateX(193.2px)}3.9509999999999996%,100%{transform:translateX(900px)}}
+@keyframes l0c{0%,1.268%{transform:translateX(0);animation-timing-function:steps(27)}3.941%{transform:translateX(226.8px)}3.9509999999999996%,100%{transform:translateX(900px)}}
 .l0c{animation:l0c 47.32s linear infinite}
-@keyframes l0u{0%,1.268%{opacity:0;transform:translateX(0);animation-timing-function:steps(23)}1.278%{opacity:1}3.941%{transform:translateX(193.2px);opacity:1}4.681%{transform:translateX(193.2px);opacity:1}4.691%,100%{opacity:0;transform:translateX(193.2px)}}
+@keyframes l0u{0%,1.268%{opacity:0;transform:translateX(0);animation-timing-function:steps(27)}1.278%{opacity:1}3.941%{transform:translateX(226.8px);opacity:1}4.681%{transform:translateX(226.8px);opacity:1}4.691%,100%{opacity:0;transform:translateX(226.8px)}}
 .l0u{opacity:0;animation:l0u 47.32s linear infinite}
 @keyframes l1v{0%,4.681%{opacity:0}4.691%,99.155%{opacity:1}99.165%,100%{opacity:0}}
 .l1{opacity:0;animation:l1v 47.32s linear infinite}
@@ -161,7 +161,7 @@
 <text x="602" y="21" fill="#737373" font-size="12" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace">~/workspace</text>
 <line x1="0" y1="34" x2="620" y2="34" stroke="#262626"/>
 <g clip-path="url(#body)"><g class="scroll">
-<text class="l0" x="24" y="65" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>pip install mystack-rig</text>
+<text class="l0" x="24" y="65" fill="#e5e5e5"><tspan fill="#737373">$ </tspan>uv tool install mystack-rig</text>
 <rect class="l0c" x="40.8" y="51" width="900" height="22" fill="#0d0d0d"/>
 <rect class="l0u" x="40.8" y="52" width="8" height="17" fill="#e5e5e5"/>
 <text class="l1" x="24" y="87" fill="#e5e5e5" xml:space="preserve"><tspan fill="#4ade80">✔ </tspan>rig installed</text>

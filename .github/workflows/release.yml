@@ -23,54 +23,50 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.11"
+          enable-cache: true
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e .
-          pip install build twine pytest pytest-cov mypy
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        run: uv sync --locked
 
       - name: Type check
-        run: mypy src/ --ignore-missing-imports
+        run: uv run mypy src/ --ignore-missing-imports
 
       - name: Run unit tests
         run: |
-          pytest tests/ -v -m "not e2e" --cov=src --cov-report=term-missing --cov-report=xml --cov-fail-under=90 --ignore=tests/test_real_e2e_integration.py --ignore=tests/test_real_e2e_storage.py --ignore=tests/test_hetzner_storage.py
+          uv run pytest tests/ -v -m "not e2e" --cov=src --cov-report=term-missing --cov-report=xml --cov-fail-under=90 --ignore=tests/test_real_e2e_integration.py --ignore=tests/test_real_e2e_storage.py --ignore=tests/test_hetzner_storage.py
 
       - name: Derive version from the release tag
         id: version
         run: |
-          version="$(python scripts/pypi_version.py "$GITHUB_REF_NAME")"
+          version="$(uv run python scripts/pypi_version.py "$GITHUB_REF_NAME")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Release version: $version (from tag $GITHUB_REF_NAME)"
 
       - name: Build sdist and wheel
         env:
           SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.version.outputs.version }}
-        run: python -m build
+        run: uv build
 
       - name: Require the built archives to match the tag
-        run: python scripts/pypi_version.py --check-dist dist "$GITHUB_REF_NAME"
+        run: uv run python scripts/pypi_version.py --check-dist dist "$GITHUB_REF_NAME"
 
       - name: Check package metadata
-        run: python -m twine check dist/*
+        run: uvx twine check dist/*
 
       - name: Require the PyPI API token secret
         env:
-          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
         run: |
-          if [ -z "$TWINE_PASSWORD" ]; then
+          if [ -z "$UV_PUBLISH_TOKEN" ]; then
             echo "Create a GitHub Actions secret named PYPI_API_TOKEN with a PyPI API token (include the pypi- prefix)."
             exit 1
           fi
 
       - name: Publish to PyPI
         env:
-          TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
-        run: python -m twine upload --non-interactive dist/*
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+        run: uv publish dist/*
