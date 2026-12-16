@@ -1,30 +1,25 @@
-VENV := .venv
-PY := $(VENV)/bin/python3
+# uv creates and updates .venv; every target runs inside it.
+PY := uv run python
 
 .PHONY: venv install test test-e2e test-remote-dev test-remote-dev-e2e coverage run lint format clean
 
-# Create local venv (avoids PEP 668 on Homebrew/system Python)
-venv: $(PY)
+# Create .venv and install the locked dependencies, dev tools and this tree (editable)
+install:
+	uv sync --locked
 
-$(PY):
-	python3 -m venv $(VENV)
-
-# Install dependencies
-install: venv
-	$(PY) -m pip install -r requirements.txt
-	$(PY) -m pip install -e .
+venv: install
 
 # Run the CLI
-run: venv
+run:
 	$(PY) -m cli.main
 
 # Run tests
-test: venv
-	$(PY) -m pytest tests/
+test:
+	uv run pytest tests/
 
 # Measure src coverage and refresh the README badge
-coverage: venv
-	$(PY) -m pytest tests/ --cov=src --cov-report=term-missing --cov-report=xml \
+coverage:
+	uv run pytest tests/ --cov=src --cov-report=term-missing --cov-report=xml \
 		--ignore=tests/test_real_e2e_integration.py \
 		--ignore=tests/test_real_e2e_storage.py \
 		--ignore=tests/test_hetzner_storage.py \
@@ -34,29 +29,27 @@ coverage: venv
 	$(PY) scripts/coverage_badge.py --write
 
 # Run E2E tests with Hetzner integration
-test-e2e: venv
+test-e2e:
 	$(PY) test_hetzner_integration.py
 
 # Run remote dev unit tests
-test-remote-dev: venv
-	$(PY) -m pytest tests/test_remote_dev.py -v
+test-remote-dev:
+	uv run pytest tests/test_remote_dev.py -v
 
 # Run remote dev E2E tests
-test-remote-dev-e2e: venv
-	$(PY) -m pytest tests/test_workspace_git_clone.py -v -m e2e
+test-remote-dev-e2e:
+	uv run pytest tests/test_workspace_git_clone.py -v -m e2e
 
 # Run linting
-# Same checks as CI (ruff version pinned there)
-lint: venv
-	$(PY) -m pip install -q "ruff==0.17.5"
-	$(PY) -m ruff check .
-	$(PY) -m ruff format --check .
+# Same checks as CI (ruff is pinned in pyproject.toml)
+lint:
+	uv run ruff check .
+	uv run ruff format --check .
 
 # Apply ruff's formatting and safe lint fixes
-format: venv
-	$(PY) -m pip install -q "ruff==0.17.5"
-	$(PY) -m ruff check --fix .
-	$(PY) -m ruff format .
+format:
+	uv run ruff check --fix .
+	uv run ruff format .
 
 # Clean build artifacts
 clean:

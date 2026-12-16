@@ -9,8 +9,8 @@ Do every step, in order. Don't stop after the PR.
 1. **Sync, then branch.** `git checkout master && git pull --ff-only origin master`, then branch off it: `fix/<what>` or `feat/<what>`. Never commit to `master`.
 2. **Test first.** Add a test that fails without the fix. Keep the diff to what the bug needs.
 3. **Run the CI gates locally** (same versions as CI):
-   - `uvx ruff@0.17.5 check .` and `uvx ruff@0.17.5 format --check .` (run `format .` to fix)
-   - `uvx mypy src/ --ignore-missing-imports`
+   - `uv sync --locked`, then `uv run ruff check .` and `uv run ruff format --check .` (run `uv run ruff format .` to fix; ruff is pinned in `pyproject.toml`)
+   - `uv run mypy src/ --ignore-missing-imports`
    - `uv run pytest tests/ -m "not e2e" --cov=src --cov-fail-under=90` with the same `--ignore` flags as the Unit Tests job in `.github/workflows/tests.yml`
 4. **Commit and push**, then open a PR against `master` (use the `pr` skill for the body). Commit messages are conventional (`fix:`, `feat:`).
 5. **Wait for every CI job to pass**: Lint, Type Check, Unit Tests, Integration Tests, E2E Tests and `codecov/patch`. Use `gh pr checks <n> --watch`. If one fails, fix it on the branch; never merge red.

@@ -24,21 +24,20 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: '3.11'
+          enable-cache: true
 
-      - name: Install ruff
-        run: |
-          python -m pip install --upgrade pip
-          pip install "ruff==0.17.5"
+      - name: Install dependencies
+        run: uv sync --locked
 
       - name: Lint with ruff
-        run: ruff check .
+        run: uv run ruff check .
 
       - name: Check formatting with ruff
-        run: ruff format --check .
+        run: uv run ruff format --check .
 
   type-check:
     name: Type Check
@@ -47,20 +46,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: '3.11'
+          enable-cache: true
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install mypy
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        run: uv sync --locked
 
       - name: Type check with mypy
         run: |
-          mypy src/ --ignore-missing-imports
+          uv run mypy src/ --ignore-missing-imports
 
   unit-tests:
     name: Unit Tests
@@ -73,25 +70,22 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: '3.11'
+          enable-cache: true
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e .
-          pip install pytest pytest-cov
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        run: uv sync --locked
 
       - name: Run unit tests
         run: |
-          pytest tests/ -v -m "not e2e" --cov=src --cov-report=term-missing --cov-report=xml --cov-fail-under=90 --ignore=tests/test_real_e2e_integration.py --ignore=tests/test_real_e2e_storage.py --ignore=tests/test_hetzner_storage.py
+          uv run pytest tests/ -v -m "not e2e" --cov=src --cov-report=term-missing --cov-report=xml --cov-fail-under=90 --ignore=tests/test_real_e2e_integration.py --ignore=tests/test_real_e2e_storage.py --ignore=tests/test_hetzner_storage.py
 
       - name: Report coverage
         if: always()
-        run: python scripts/coverage_badge.py >> "$GITHUB_STEP_SUMMARY"
+        run: uv run python scripts/coverage_badge.py >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage to Codecov
         if: always()
@@ -114,20 +108,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: '3.11'
+          enable-cache: true
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e .
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        run: uv sync --locked
 
       - name: Run integration tests
         run: |
-          pytest tests/test_remote_dev.py -v -k "not e2e"
+          uv run pytest tests/test_remote_dev.py -v -k "not e2e"
 
   e2e-tests:
     name: E2E Tests
@@ -144,24 +136,24 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: '3.11'
+          enable-cache: true
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -e .
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          uv sync --locked
           sudo apt-get update
           sudo apt-get install -y wireguard-tools
 
       - name: Run E2E tests
         run: |
-          # wg-quick needs root. Preserve PATH so the runner's pytest and ansible stay visible.
+          # wg-quick needs root. Put the project venv first on PATH so root runs the same
+          # pytest and ansible the rest of the job uses.
           sudo env \
-            PATH="$PATH" \
+            PATH="$PWD/.venv/bin:$PATH" \
             HETZNER_CLOUD_API_TOKEN="$HETZNER_CLOUD_API_TOKEN" \
             HETZNER_S3_ACCESS_KEY="$HETZNER_S3_ACCESS_KEY" \
             HETZNER_S3_SECRET_KEY="$HETZNER_S3_SECRET_KEY" \

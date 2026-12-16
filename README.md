@@ -427,33 +427,35 @@ OpenCode without an API key uses free Zen models. With a key, config switches to
 
 ## Development
 
-From a checkout, `pip install .` installs the same `rig` command. Use an editable install so the command keeps using this tree while you change it:
+The project uses [uv](https://docs.astral.sh/uv/). From a checkout, `uv sync` creates `.venv` with the locked dependencies, the dev tools and this tree installed editable, so `rig` keeps using the code you are editing:
 
 ```bash
-pip install -e .
-rig --version
+uv sync
+uv run rig --version
 ```
+
+To put an editable `rig` on your `PATH` instead, use `uv tool install --editable .` (re-run it with `--force` after a release adds a dependency). Dependencies are declared in `pyproject.toml`; `uv.lock` pins them for CI, so commit it when you change them (`uv add <package>` or `uv add --dev <package>`).
 
 ### Code style
 
-[Ruff](https://docs.astral.sh/ruff/) does linting and formatting (configured in `pyproject.toml`: line length 120, double quotes, Python 3.10 syntax). CI runs `ruff check .` and `ruff format --check .`.
+[Ruff](https://docs.astral.sh/ruff/) does linting and formatting (configured in `pyproject.toml`: line length 120, double quotes, Python 3.10 syntax). CI runs `uv run ruff check .` and `uv run ruff format --check .`.
 
 ```bash
 make format   # apply ruff's formatting and safe lint fixes
 make lint     # the same checks as CI
 ```
 
-`mypy src/` also runs in CI. Commits that only reformat code are listed in `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` to make local `git blame` skip them (GitHub does this automatically).
+`uv run mypy src/` also runs in CI. Commits that only reformat code are listed in `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` to make local `git blame` skip them (GitHub does this automatically).
 
 ## Tests
 
 ```bash
-python -m pytest tests/ -m "not requires_credentials"
+uv run pytest tests/ -m "not requires_credentials"
 ```
 
 ## Release
 
-Push a version tag to publish that version to PyPI. The package version is the tag without an optional leading `v` (`v0.2.0` publishes `0.2.0`). The workflow reads the GitHub Actions secret `PYPI_API_TOKEN` (a PyPI API token, including the `pypi-` prefix).
+Push a version tag to publish that version to PyPI. The package version is the tag without an optional leading `v` (`v0.2.0` publishes `0.2.0`). The workflow builds with `uv build`, publishes with `uv publish`, and reads the GitHub Actions secret `PYPI_API_TOKEN` (a PyPI API token, including the `pypi-` prefix).
 
 ## License
 
