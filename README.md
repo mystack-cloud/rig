@@ -10,6 +10,15 @@ Secure, fast, cost-efficient ephemeral remotes with full local parity—so codin
 
 <img src="https://raw.githubusercontent.com/mystack-cloud/rig/master/docs/rig-demo.svg" alt="Terminal demo: pip install mystack-rig, then rig init, create, attach, describe, dev, list, delete and exec, with the environment URL loading in a browser and VS Code opening with an agent console" width="800">
 
+## Install
+
+```bash
+uv tool install mystack-rig
+rig --version
+```
+
+This puts `rig` on your `PATH` in its own isolated environment (Python 3.10 or newer; [get uv](https://docs.astral.sh/uv/getting-started/installation/)). Upgrade with `uv tool upgrade mystack-rig`. Without uv, `pipx install mystack-rig` or `pip install mystack-rig` work the same way. To work on rig itself, see [Development](#development).
+
 ## Architecture
 
 Run `rig` from your machine, CI/CD, or a control plane: it provisions cloud VMs you can create and dispose anytime, and you work on `/workspace` via agent TTY or editor. SSH/HTTPS reaches VMs through the firewall; HTTPS reaches the provider. The CLI stores env state in S3-compatible object storage.
