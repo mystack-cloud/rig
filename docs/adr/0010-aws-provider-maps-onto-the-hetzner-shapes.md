@@ -20,3 +20,4 @@ State for an AWS Workspace lives in S3 in the same account (`AwsStorageManager`)
 - The Workspace's `host.provider` decides the cloud; a Profile only supplies matching credentials.
 - Teammates sharing an AWS Workspace must resolve their AWS profile to the same account (the ADR 0001 caveat about matching Profiles, applied to accounts). Rig does not check this.
 - Servers and security groups are looked up by Environment name, with no per-Workspace tag. Two Workspaces in one AWS account rely on Environment names being unique (the generated `dev-xxxxxxxx` ids); reusing a name across them can match the wrong resources.
+- rig never uses an ambient `AWS_PROFILE`: it creates billed resources and that variable usually points at an unrelated account. The AWS profile must be named by the Profile's `aws_profile` or `RIG_AWS_PROFILE`; without one, only keys in the environment (CI) are accepted and a set `AWS_PROFILE` is refused.

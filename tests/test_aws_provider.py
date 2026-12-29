@@ -67,12 +67,44 @@ def test_credentials_ok_reflects_the_session(fake_session):
     assert ap.aws_credentials_ok() is False
 
 
-def test_profile_name_comes_from_rig_then_aws_env(monkeypatch):
+def test_profile_name_comes_only_from_rig(monkeypatch):
     monkeypatch.delenv("RIG_AWS_PROFILE", raising=False)
-    monkeypatch.setenv("AWS_PROFILE", "plain")
-    assert ap.aws_profile_name() == "plain"
+    monkeypatch.setenv("AWS_PROFILE", "ambient")
+    assert ap.aws_profile_name() is None
     monkeypatch.setenv("RIG_AWS_PROFILE", "rig-one")
     assert ap.aws_profile_name() == "rig-one"
+
+
+def test_ambient_aws_profile_is_refused_without_an_explicit_one(monkeypatch):
+    monkeypatch.delenv("RIG_AWS_PROFILE", raising=False)
+    monkeypatch.delenv("AWS_ACCESS_KEY_ID", raising=False)
+    monkeypatch.setenv("AWS_PROFILE", "bedrock")
+    with pytest.raises(ValueError, match="rig does not use it"):
+        ap.aws_session()
+    assert ap.aws_credentials_ok() is False
+    with pytest.raises(ValueError, match="rig does not use it"):
+        ap.AwsStorageManager()
+
+
+def test_explicit_profile_wins_over_an_ambient_one(monkeypatch):
+    monkeypatch.setenv("AWS_PROFILE", "bedrock")
+    seen = {}
+    monkeypatch.setattr(ap.boto3, "Session", lambda **kw: seen.update(kw) or MagicMock())
+    ap.aws_session("remote-development-environments-dev", "eu-central-1")
+    assert seen["profile_name"] == "remote-development-environments-dev"
+    monkeypatch.setenv("RIG_AWS_PROFILE", "from-rig")
+    ap.aws_session()
+    assert seen["profile_name"] == "from-rig"
+
+
+def test_environment_keys_are_accepted_without_a_profile(monkeypatch):
+    monkeypatch.delenv("RIG_AWS_PROFILE", raising=False)
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIA")
+    monkeypatch.setenv("AWS_PROFILE", "bedrock")  # CI may set both; keys decide
+    seen = {}
+    monkeypatch.setattr(ap.boto3, "Session", lambda **kw: seen.update(kw) or MagicMock())
+    ap.aws_session()
+    assert seen["profile_name"] is None
 
 
 def test_session_requires_credentials(fake_session):

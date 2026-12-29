@@ -12,7 +12,8 @@ Mapping:
 - Hetzner snapshot → AMI
 
 Credentials come from a named AWS profile (``aws_profile`` in ``~/.rig/config``,
-exported as ``RIG_AWS_PROFILE``) or the default boto3 credential chain.
+exported as ``RIG_AWS_PROFILE``). An ambient ``AWS_PROFILE`` is never used;
+without a named profile only keys in the environment (CI) are accepted.
 """
 
 from __future__ import annotations
@@ -44,13 +45,26 @@ _AZ_RE = re.compile(r"^[a-z]{2}(?:-[a-z]+)+-\d[a-z]$")
 
 
 def aws_profile_name() -> str | None:
-    return os.getenv("RIG_AWS_PROFILE") or os.getenv("AWS_PROFILE") or None
+    """The AWS profile rig was told to use (``aws_profile`` / ``RIG_AWS_PROFILE``), if any."""
+    return os.getenv("RIG_AWS_PROFILE") or None
 
 
 def aws_session(profile: str | None = None, region: str | None = None) -> boto3.Session:
-    """A boto3 session for the rig-selected AWS profile and region."""
+    """A boto3 session for the rig-selected AWS profile and region.
+
+    rig creates billed resources, so it never follows an ambient ``AWS_PROFILE``
+    (usually another account). Without an explicit profile it uses boto3's
+    credential chain only when keys are in the environment (CI); an
+    ``AWS_PROFILE`` with no explicit rig profile is refused.
+    """
+    profile = profile or aws_profile_name()
+    if not profile and os.getenv("AWS_PROFILE") and not os.getenv("AWS_ACCESS_KEY_ID"):
+        raise ValueError(
+            f"AWS_PROFILE={os.getenv('AWS_PROFILE')!r} is set but rig does not use it. "
+            "Set aws_profile in ~/.rig/config or RIG_AWS_PROFILE to choose the AWS account explicitly"
+        )
     return boto3.Session(
-        profile_name=profile or aws_profile_name(),
+        profile_name=profile,
         region_name=region or os.getenv("RIG_AWS_REGION") or None,
     )
 

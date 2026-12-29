@@ -75,7 +75,10 @@ def _provider_credentials(provider: str | None = None) -> bool:
 
         if aws_credentials_ok():
             return True
-        log.error("AWS credentials missing or expired. Set aws_profile in ~/.rig/config (or RIG_AWS_PROFILE)")
+        log.error(
+            "AWS credentials missing or expired. Set aws_profile in ~/.rig/config (or RIG_AWS_PROFILE); "
+            "an ambient AWS_PROFILE is not used"
+        )
         return False
     if os.getenv("HETZNER_CLOUD_API_TOKEN"):
         return True

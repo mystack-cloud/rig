@@ -427,7 +427,7 @@ aws_profile = remote-development-environments-dev   # a profile from ~/.aws/conf
 aws_region = eu-central-1                           # optional; else the AWS profile's region
 ```
 
-`RIG_AWS_PROFILE` and `RIG_AWS_REGION` override the file, and `RIG_PROFILE=aws-dev` selects the Profile. Run `aws sso login --profile <profile>` first when the profile uses SSO; rig reports expired credentials instead of creating anything.
+`RIG_AWS_PROFILE` and `RIG_AWS_REGION` override the file. rig never follows an ambient `AWS_PROFILE`, since that usually points at another account: it refuses to run until `aws_profile` / `RIG_AWS_PROFILE` is set (keys in `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` are accepted without a profile, for CI). `RIG_PROFILE=aws-dev` selects the Profile. Run `aws sso login --profile <profile>` first when the profile uses SSO; rig reports expired credentials instead of creating anything.
 
 - **State** lives in a generated `rig-xxxxxxxx` S3 bucket in the AWS account (private, encrypted, one per Workspace and Profile, ADR 0001), so no Hetzner or R2 credentials are needed.
 - **Servers** are EC2 instances in the region's default VPC, with a public IP, a 50 GB gp3 root volume (`RIG_AWS_DISK_GB` changes it) and IMDSv2 required. `image: ubuntu-24.04` resolves to Canonical's current AMI for the instance's architecture; an `ami-…` id is used as is. cloud-init enables root login for the Environment's key, because rig connects as `root` until `authorize.yml` has created the workspace user.
