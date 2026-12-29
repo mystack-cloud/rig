@@ -181,6 +181,58 @@ def test_create_aborts_before_any_server_when_the_key_cannot_be_stored(monkeypat
     e.manager.create_vm.assert_not_called()
 
 
+def test_first_create_caches_the_key_where_ssh_will_look_for_it(monkeypatch, tmp_path):
+    """No State bucket exists until the key is published, so the key is generated unscoped.
+
+    The new server must still be reachable: the SSH wait reads the scoped path.
+    """
+    from unittest.mock import PropertyMock
+
+    from cli.state_bucket import StateBucketNotConfigured
+
+    real_generate = RemoteDevEnvironment.generate_ssh_keys
+    monkeypatch.setenv("RIG_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.delenv("STATE_BUCKET", raising=False)
+    e = _setup_env(monkeypatch, tmp_path, publish_ok=True)
+    monkeypatch.setattr(RemoteDevEnvironment, "generate_ssh_keys", real_generate)
+    bucket: dict[str, str] = {}
+
+    def state_bucket():
+        if "name" not in bucket:
+            raise StateBucketNotConfigured("none yet")
+        return bucket["name"]
+
+    type(e.manager).state_bucket = PropertyMock(side_effect=state_bucket)
+
+    def publish(self, project_dir=None):
+        bucket["name"] = "rig-aaaa1111"  # saving the key creates the bucket
+        return True
+
+    monkeypatch.setattr(RemoteDevEnvironment, "publish_local_key", publish)
+    e.manager.wait_for_ssh.side_effect = lambda ip, timeout=0, identity_file=None, **kw: bool(
+        identity_file and os.path.exists(identity_file)
+    )
+
+    assert e.setup(project_dir=str(tmp_path)) is True
+    assert e.local_key_path.endswith(os.path.join("rig-aaaa1111", "keys", "dev-setup-key"))
+    assert os.path.exists(e.local_key_path)
+    assert oct(os.stat(e.local_key_path).st_mode & 0o777) == oct(0o600)
+    assert os.path.exists(f"{e.local_key_path}.pub")
+    unscoped = os.path.join(str(tmp_path / "state"), "unscoped", "keys", "dev-setup-key")
+    assert not os.path.exists(unscoped), "decrypted private key left in the unscoped cache"
+
+
+def test_adopting_a_key_is_a_no_op_when_it_is_already_scoped(env, monkeypatch, tmp_path):
+    e, _ = env
+    monkeypatch.setenv("RIG_STATE_DIR", str(tmp_path / "state"))
+    e.adopt_generated_key()  # nothing generated
+    assert e.generate_ssh_keys()
+    path = e._generated_key_path
+    assert path == e.local_key_path
+    e.adopt_generated_key()  # already where it belongs
+    assert os.path.exists(path) and os.path.exists(f"{path}.pub")
+
+
 def test_new_environments_name_hetzner_resources_after_the_state_bucket(monkeypatch, tmp_path):
     e = _setup_env(monkeypatch, tmp_path, publish_ok=True)
     assert e.setup(project_dir=str(tmp_path)) is True

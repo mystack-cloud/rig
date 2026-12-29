@@ -90,3 +90,14 @@ HETZNER_CLOUD_API_TOKEN=your_actual_hetzner_token_here
 - S3 credentials shown only once during generation
 - Credentials handled by Hetzner's secure infrastructure
 - Token-based authentication with Hetzner Cloud
+## AWS
+
+`tests/test_real_e2e_aws.py` runs against a real AWS account and creates billed resources (an S3 bucket, and a `t4g.nano` instance with a key pair and security group, all deleted at the end). The AWS profile comes from `RIG_AWS_TEST_PROFILE`, else `RIG_AWS_PROFILE`; with neither set it uses the local `remote-development-environments-dev` profile if present. An ambient `AWS_PROFILE` is ignored on purpose, so a shell pointed at another account never gets test resources. In CI there is no profile: leave them all unset (or set `RIG_AWS_TEST_PROFILE=` empty) and export `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` (or use OIDC); the region comes from `RIG_AWS_TEST_REGION`, `RIG_AWS_REGION`, `AWS_REGION` or `AWS_DEFAULT_REGION` (default `eu-central-1`). It skips when no working credentials are found.
+
+```bash
+aws sso login --profile cloudmaker          # the profile assumes a role through this SSO session
+uv run pytest tests/test_real_e2e_aws.py -m e2e    # its own process, like the other real-API tests
+RIG_AWS_TEST_SNAPSHOT=1 uv run pytest tests/test_real_e2e_aws.py -m e2e   # also builds and deletes an AMI (slow)
+```
+
+If a run is interrupted, look for leftovers named `rig-e2e-*` (instances, key pairs, security groups, `rig-e2e-*-state` buckets, AMIs) and delete them.

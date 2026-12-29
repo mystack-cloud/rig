@@ -1166,3 +1166,136 @@ def test_init_takes_the_suggested_author_without_asking_when_not_interactive(tmp
     _store_git_author(str(tmp_path), "mlewk", author)
     stored = yaml.safe_load((tmp_path / ".rig" / "vars.mlewk.yml").read_text())
     assert stored == {"git_author_name": "Ada", "git_author_email": "ada@example.com"}
+
+
+# -- init --provider ---------------------------------------------------------
+
+
+@pytest.fixture
+def aws_env(monkeypatch):
+    """Private copy of os.environ: saving AWS settings exports RIG_AWS_* into it."""
+    import os
+
+    monkeypatch.setattr(os, "environ", os.environ.copy())
+    for var in ("RIG_AWS_PROFILE", "RIG_AWS_REGION", "AWS_PROFILE"):
+        monkeypatch.delenv(var, raising=False)
+
+
+def _aws_project(tmp_path):
+    repo = tmp_path / "solo"
+    _git_init(repo, "https://github.com/org/solo.git")
+    data_key = tmp_path / "data-key"
+    data_key.write_text("vault-pass\n")
+    return repo, data_key
+
+
+def test_init_provider_aws_writes_aws_defaults_and_saves_the_aws_profile(tmp_path, aws_env):
+    from cli.config import RigConfig
+
+    repo, data_key = _aws_project(tmp_path)
+    answers = iter(("my-aws-profile", "eu-west-1", "", "", "", "", ""))  # AWS profile, region, then as usual
+    assert interactive_env_init(
+        str(repo),
+        input_fn=lambda _prompt: next(answers),
+        secret_fn=_secrets(),
+        config_path=str(tmp_path / "rig-config"),
+        data_key_path=str(data_key),
+        provider="aws",
+    )
+    host = yaml.safe_load((repo / "rig.yml").read_text())["host"]
+    assert host["provider"] == "aws"
+    assert host["server_type"] == "t4g.medium"
+    assert host["availability_zone"] == "eu-west-1"
+    assert host["image"] == "ubuntu-24.04"
+    stored = RigConfig(path=str(tmp_path / "rig-config")).get_profile()
+    assert stored["aws_profile"] == "my-aws-profile"
+    assert stored["aws_region"] == "eu-west-1"
+    assert "hetzner_cloud_api_token" not in stored
+
+
+def test_init_follows_the_cloud_already_in_rig_yml(tmp_path, aws_env, monkeypatch):
+    repo, data_key = _aws_project(tmp_path)
+    project = ProjectConfig(str(repo))
+    assert project.init(name="solo", agent_type="opencode")
+    project.config["host"] = {
+        "provider": "aws",
+        "type": "vm",
+        "server_type": "m7g.large",
+        "availability_zone": "eu-west-1",
+    }
+    project.save(write_vars=False)
+
+    def hetzner_prompt(*a, **k):
+        raise AssertionError("asked for Hetzner credentials in an AWS Workspace")
+
+    monkeypatch.setattr("cli.config.ensure_credentials", hetzner_prompt)
+    answers = iter(("my-aws-profile", "", "", "", "", "", ""))
+    assert interactive_env_init(
+        str(repo),
+        input_fn=lambda _prompt: next(answers, ""),
+        secret_fn=_secrets(),
+        config_path=str(tmp_path / "rig-config"),
+        data_key_path=str(data_key),
+        provider="aws",  # same cloud: keep the file's own host settings
+    )
+    host = yaml.safe_load((repo / "rig.yml").read_text())["host"]
+    assert (host["provider"], host["server_type"], host["availability_zone"]) == ("aws", "m7g.large", "eu-west-1")
+
+
+def test_plain_init_in_an_aws_workspace_does_not_ask_for_hetzner_credentials(tmp_path, aws_env, monkeypatch):
+    repo, data_key = _aws_project(tmp_path)
+    project = ProjectConfig(str(repo))
+    assert project.init(name="solo", agent_type="opencode")
+    project.config["host"] = {
+        "provider": "aws",
+        "type": "vm",
+        "server_type": "t4g.medium",
+        "availability_zone": "eu-west-1",
+    }
+    project.save(write_vars=False)
+    monkeypatch.setattr("cli.config.ensure_credentials", lambda *a, **k: pytest.fail("Hetzner prompt"))
+    answers = iter(("p", "", "", "", "", "", ""))
+    assert interactive_env_init(
+        str(repo),
+        input_fn=lambda _prompt: next(answers, ""),
+        secret_fn=_secrets(),
+        config_path=str(tmp_path / "rig-config"),
+        data_key_path=str(data_key),
+    )
+
+
+def test_init_provider_switches_an_existing_hetzner_file_to_aws_defaults(tmp_path, aws_env):
+    repo, data_key = _aws_project(tmp_path)
+    assert ProjectConfig(str(repo)).init(name="solo", agent_type="opencode")  # writes the Hetzner block
+    answers = iter(("p", "eu-central-1", "", "", "", "", ""))
+    assert interactive_env_init(
+        str(repo),
+        input_fn=lambda _prompt: next(answers, ""),
+        secret_fn=_secrets(),
+        config_path=str(tmp_path / "rig-config"),
+        data_key_path=str(data_key),
+        provider="aws",
+    )
+    host = yaml.safe_load((repo / "rig.yml").read_text())["host"]
+    assert (host["provider"], host["server_type"], host["availability_zone"]) == ("aws", "t4g.medium", "eu-central-1")
+
+
+def test_init_refuses_a_cloud_that_cannot_provision_yet(tmp_path, capsys):
+    repo, data_key = _aws_project(tmp_path)
+    assert not interactive_env_init(
+        str(repo),
+        input_fn=lambda _prompt: "",
+        secret_fn=_secrets(),
+        config_path=str(tmp_path / "rig-config"),
+        data_key_path=str(data_key),
+        provider="gcp",
+    )
+    assert "not available yet" in capsys.readouterr().out
+    assert not (repo / "rig.yml").exists()
+
+
+def test_cli_init_passes_the_provider_flag(monkeypatch):
+    seen = []
+    monkeypatch.setattr("cli.main.interactive_env_init", lambda provider=None: seen.append(provider) or True)
+    assert main(["init", "--provider", "aws"]) == 0
+    assert seen == ["aws"]

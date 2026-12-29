@@ -116,3 +116,42 @@ def test_ensure_credentials_skips_prompt_when_env_set(tmp_path, monkeypatch):
     )
     assert values["hetzner_cloud_api_token"] == "env-token"
     assert not path.exists()
+
+
+def test_ensure_aws_credentials_prompts_once_and_saves(tmp_path, monkeypatch):
+    import os
+
+    from cli.config import ensure_aws_credentials
+
+    monkeypatch.setattr(os, "environ", os.environ.copy())
+    for var in ("RIG_AWS_PROFILE", "RIG_AWS_REGION"):
+        monkeypatch.delenv(var, raising=False)
+    config = RigConfig(path=str(tmp_path / "config"), profile="aws-dev")
+    answers = iter(("remote-development-environments-dev", "eu-central-1"))
+    values = ensure_aws_credentials(config, input_fn=lambda _prompt: next(answers))
+    assert values["aws_profile"] == "remote-development-environments-dev"
+    stored = RigConfig(path=str(tmp_path / "config"), profile="aws-dev").get_profile()
+    assert stored == {"aws_profile": "remote-development-environments-dev", "aws_region": "eu-central-1"}
+    assert os.environ["RIG_AWS_PROFILE"] == "remote-development-environments-dev"
+
+    def no_prompt(_prompt):
+        raise AssertionError("asked again")
+
+    # Already configured: no prompts. force_prompt keeps the current value on Enter.
+    assert ensure_aws_credentials(config, input_fn=no_prompt)["aws_region"] == "eu-central-1"
+    kept = ensure_aws_credentials(config, input_fn=lambda _prompt: "", force_prompt=True)
+    assert kept["aws_profile"] == "remote-development-environments-dev"
+
+
+def test_ensure_aws_credentials_allows_the_default_credential_chain(tmp_path, monkeypatch):
+    import os
+
+    from cli.config import ensure_aws_credentials
+
+    monkeypatch.setattr(os, "environ", os.environ.copy())
+    for var in ("RIG_AWS_PROFILE", "RIG_AWS_REGION"):
+        monkeypatch.delenv(var, raising=False)
+    config = RigConfig(path=str(tmp_path / "config"))
+    values = ensure_aws_credentials(config, input_fn=lambda _prompt: "")
+    assert values["aws_profile"] == "" and values["aws_region"] == ""
+    assert config.get_profile() == {}
