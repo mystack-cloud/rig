@@ -30,6 +30,8 @@ PROFILE_KEYS = (
     "state_access_key",
     "state_secret_key",
     "state_endpoint_url",
+    "aws_profile",
+    "aws_region",
 )
 
 # Names used before the RIG_STATE_* rename; still read as fallbacks.
@@ -143,6 +145,8 @@ class RigConfig:
                 or os.getenv("HETZNER_CLOUD_OBJECT_STORAGE_SECRET_KEY")
                 or stored.get("state_secret_key", "")
             ),
+            "aws_profile": os.getenv("RIG_AWS_PROFILE") or stored.get("aws_profile", ""),
+            "aws_region": os.getenv("RIG_AWS_REGION") or stored.get("aws_region", ""),
             "state_endpoint_url": (
                 os.getenv("RIG_STATE_ENDPOINT_URL")
                 or os.getenv("S3_ENDPOINT_URL")
@@ -159,6 +163,8 @@ class RigConfig:
             "state_access_key": "RIG_STATE_ACCESS_KEY",
             "state_secret_key": "RIG_STATE_SECRET_KEY",
             "state_endpoint_url": "RIG_STATE_ENDPOINT_URL",
+            "aws_profile": "RIG_AWS_PROFILE",
+            "aws_region": "RIG_AWS_REGION",
         }
         for key, env_name in mapping.items():
             value = resolved.get(key) or ""
@@ -218,6 +224,10 @@ def ensure_credentials(
     """Return credentials, prompting and saving to ~/.rig/config when needed."""
     config = config or RigConfig()
     resolved = config.resolve()
+    if resolved.get("aws_profile") and not force_prompt and not resolved.get("hetzner_cloud_api_token"):
+        # An AWS-only Profile: credentials come from the AWS CLI profile.
+        config.apply_to_environ()
+        return resolved
     missing_token = not resolved.get("hetzner_cloud_api_token")
     missing_s3 = not (resolved.get("state_access_key") and resolved.get("state_secret_key"))
 

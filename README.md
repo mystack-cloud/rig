@@ -21,10 +21,10 @@ Run `rig` from your machine, CI/CD, or a control plane: it provisions cloud VMs 
 | Provider | `host.provider` | Status |
 | --- | --- | --- |
 | [Hetzner Cloud](https://www.hetzner.com/cloud) | `hetzner` (default) | Supported (VMs, firewall, snapshots, S3-compatible object storage) |
-| [AWS](https://aws.amazon.com/) | `aws` | Coming next |
+| [AWS](https://aws.amazon.com/) | `aws` | Supported (EC2, security groups, AMI snapshots, S3 state in the same account) |
 | [GCP](https://cloud.google.com/) | `gcp` | Coming next |
 
-`rig create` reads `host.provider`. Omit it and the provider is Hetzner. `--provider` overrides the file. `aws` and `gcp` are accepted as names and refused until those clouds can provision.
+`rig create` reads `host.provider`. Omit it and the provider is Hetzner. `--provider` overrides the file. `gcp` is accepted as a name and refused until that cloud can provision.
 
 State storage (environment records, outputs) is separate from the VM provider and can be any of:
 
@@ -201,8 +201,8 @@ Put a committed role at `.rig/local_roles/<name>/` (`tasks/main.yml` and the usu
 host:
   provider: hetzner        # hetzner (default) | aws | gcp
   type: vm                 # kind of machine; vm is the default
-  server_type: cax11       # Hetzner server type
-  availability_zone: hel1
+  server_type: cax11       # Hetzner server type (AWS: t4g.medium)
+  availability_zone: hel1  # Hetzner location (AWS: region or zone, e.g. eu-central-1)
   image: ubuntu-24.04
 firewall:
   mode: dynamic_add   # open | static | dynamic_replace | dynamic_add
@@ -410,12 +410,31 @@ See `docs/adr/0002-outputs-as-separate-object-via-file-handoff.md`.
 
 | Source | Purpose |
 | --- | --- |
-| `~/.rig/config` | Hetzner token (+ optional S3) and `identity`. Profile via `RIG_PROFILE`. Env vars override. |
+| `~/.rig/config` | Hetzner token (+ optional S3) or `aws_profile` / `aws_region`, and `identity`. Profile via `RIG_PROFILE`. Env vars override. |
 | Personal master key | Prompted on init/unlock; **never stored**. Unwraps data keys from `vars.{identity}.yml`. |
 | `rig_identity_data_key` / `rig_shared_data_key` | Master-key wraps inside `vars.{identity}.yml` (committed). |
 | `/tmp/.rig/.personal-data-key` / `.shared-data-key` | Materialized Ansible vault passwords after unlock (tmpfs). |
 | `remote-dev/keys/<env>.enc` (State bucket) | The Environment's SSH private key (the Local key), encrypted with the Workspace's shared data key. Any machine that can unlock the Workspace can fetch it, so an Environment is reachable from any computer. |
 | `~/.local/state/rig/<state-bucket>/keys/<env>-key` | Decrypted cache of the Local key (attach / apply / delete finalizers), fetched on demand. Survives reboot; `RIG_STATE_DIR` or `XDG_STATE_HOME` relocates it. |
+
+### AWS
+
+Set `host.provider: aws` in `rig.yml` (or pass `rig create --provider aws`) and point a rig Profile at an AWS CLI profile in `~/.rig/config`:
+
+```ini
+[profile aws-dev]
+aws_profile = remote-development-environments-dev   # a profile from ~/.aws/config; SSO and assumed roles work
+aws_region = eu-central-1                           # optional; else the AWS profile's region
+```
+
+`RIG_AWS_PROFILE` and `RIG_AWS_REGION` override the file, and `RIG_PROFILE=aws-dev` selects the Profile. Run `aws sso login --profile <profile>` first when the profile uses SSO; rig reports expired credentials instead of creating anything.
+
+- **State** lives in a generated `rig-xxxxxxxx` S3 bucket in the AWS account (private, encrypted, one per Workspace and Profile, ADR 0001), so no Hetzner or R2 credentials are needed.
+- **Servers** are EC2 instances in the region's default VPC, with a public IP, a 50 GB gp3 root volume (`RIG_AWS_DISK_GB` changes it) and IMDSv2 required. `image: ubuntu-24.04` resolves to Canonical's current AMI for the instance's architecture; an `ami-…` id is used as is. cloud-init enables root login for the Environment's key, because rig connects as `root` until `authorize.yml` has created the workspace user.
+- **Firewall** is a security group built from the same `firewall:` settings as on Hetzner.
+- **Snapshots** are AMIs tagged `rig=true`; `rig snapshots` lists and clears them like Hetzner snapshots. An AMI is specific to its region and architecture.
+- Everything rig creates is tagged `rig=true` and named after the Environment. `rig delete` terminates the instance and removes the key pair and security group.
+- The account needs a default VPC in the region, and the profile needs EC2, S3 and `ssm:GetParameter` on `/aws/service/canonical/*`.
 
 ### State backend: Hetzner Object Storage or Cloudflare R2
 

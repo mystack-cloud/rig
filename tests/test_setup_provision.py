@@ -815,8 +815,8 @@ def test_cloud_provider_defaults_and_aliases():
 def test_unimplemented_provider_is_refused():
     with pytest.raises(ValueError, match="not available yet"):
         RemoteDevEnvironment(
-            name="aws-later",
-            config={"host": {"provider": "aws", "type": "vm"}},
+            name="gcp-later",
+            config={"host": {"provider": "gcp", "type": "vm"}},
         )
 
 

@@ -57,6 +57,42 @@ def _load_credentials() -> bool:
         return False
 
 
+def _workspace_host() -> dict:
+    """Normalized ``host`` block of the Workspace in the current directory."""
+    try:
+        project = ProjectConfig(os.getcwd())
+        project.load()
+        return host_block(project.config or {})
+    except Exception:
+        return host_block({})
+
+
+def _provider_credentials(provider: str | None = None) -> bool:
+    """True when credentials for the Workspace's cloud are present; logs why not."""
+    provider = provider or _workspace_host().get("provider")
+    if provider == "aws":
+        from cli.aws_provider import aws_credentials_ok
+
+        if aws_credentials_ok():
+            return True
+        log.error("AWS credentials missing or expired. Set aws_profile in ~/.rig/config (or RIG_AWS_PROFILE)")
+        return False
+    if os.getenv("HETZNER_CLOUD_API_TOKEN"):
+        return True
+    log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
+    return False
+
+
+def _new_storage_manager(provider: str | None = None, region: str | None = None) -> StorageManager:
+    """State storage for the Workspace's cloud (S3 in the AWS account, else Hetzner/R2)."""
+    host = _workspace_host() if provider is None else {"provider": provider, "availability_zone": region}
+    if host.get("provider") == "aws":
+        from cli.aws_provider import AwsStorageManager, split_region
+
+        return AwsStorageManager(region=split_region(host.get("availability_zone"))[0])
+    return StorageManager()
+
+
 # Import package version. The two libraries export the same function name;
 # bind them separately so the type checker does not see a redefinition.
 try:
@@ -77,16 +113,17 @@ def _cmd_create(args: argparse.Namespace) -> int:
 
     storage_manager = None
     try:
-        storage_manager = StorageManager()
-    except ValueError:
-        log.warning("Storage manager not available; state will not be saved")
-
-    try:
         project = ProjectConfig(os.getcwd())
         project.load()
         host_cfg = host_block(project.config or {})
-        if getattr(args, "provider", None):
-            host_cfg["provider"] = normalize_cloud_provider(args.provider)
+        override = getattr(args, "provider", None)
+        if override and normalize_cloud_provider(override) != host_cfg.get("provider"):
+            # Another cloud: the file's size, zone and image don't apply to it.
+            raw = dict(host_cfg)
+            for key in ("server_type", "availability_zone", "image"):
+                raw.pop(key, None)
+            raw["provider"] = normalize_cloud_provider(override)
+            host_cfg = host_block({"host": raw})
         provider = host_cfg.get("provider")
         if provider not in IMPLEMENTED_CLOUD_PROVIDERS:
             available = ", ".join(sorted(IMPLEMENTED_CLOUD_PROVIDERS))
@@ -96,15 +133,17 @@ def _cmd_create(args: argparse.Namespace) -> int:
                 available,
             )
             return 1
-        hetzner_token = os.getenv("HETZNER_CLOUD_API_TOKEN")
-        if not hetzner_token:
-            log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
+        if not _provider_credentials(provider):
             return 1
-        if getattr(args, "type", None):
-            host_cfg["server_type"] = args.type
         if getattr(args, "availability_zone", None):
             host_cfg["availability_zone"] = args.availability_zone
             host_cfg.pop("region", None)
+        try:
+            storage_manager = _new_storage_manager(provider, host_cfg.get("availability_zone"))
+        except ValueError:
+            log.warning("Storage manager not available; state will not be saved")
+        if getattr(args, "type", None):
+            host_cfg["server_type"] = args.type
         if getattr(args, "image", None):
             host_cfg["image"] = args.image
 
@@ -195,7 +234,7 @@ def _environment_choices() -> list[tuple[str, str]]:
     try:
         storage_manager = None
         try:
-            storage_manager = StorageManager()
+            storage_manager = _new_storage_manager()
         except ValueError:
             pass
         environments = RemoteDevEnvironment(storage_manager=storage_manager).list_environments()
@@ -232,9 +271,7 @@ def _env_name_or_pick(*candidates: str | None, question: str = "Which Environmen
 
 def _cmd_attach(args: argparse.Namespace) -> int:
     _load_credentials()
-    hetzner_token = os.getenv("HETZNER_CLOUD_API_TOKEN")
-    if not hetzner_token:
-        log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
+    if not _provider_credentials():
         return 1
 
     positional_name, remainder = _attach_name_and_remainder(args)
@@ -256,7 +293,7 @@ def _cmd_attach(args: argparse.Namespace) -> int:
 
     storage_manager = None
     try:
-        storage_manager = StorageManager()
+        storage_manager = _new_storage_manager()
     except ValueError:
         log.debug("Storage manager not available; resolving resources via Hetzner API")
 
@@ -377,8 +414,7 @@ def _cmd_exec(args: argparse.Namespace) -> int:
     from cli.remote_dev import configured_agents
 
     _load_credentials()
-    if not os.getenv("HETZNER_CLOUD_API_TOKEN"):
-        log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
+    if not _provider_credentials():
         return 1
     name = _env_name_or_pick(None, getattr(args, "name_flag", None))
     if not name:
@@ -393,7 +429,7 @@ def _cmd_exec(args: argparse.Namespace) -> int:
 
     storage_manager = None
     try:
-        storage_manager = StorageManager()
+        storage_manager = _new_storage_manager()
     except ValueError:
         log.debug("Storage manager not available; resolving resources via Hetzner API")
     try:
@@ -470,9 +506,7 @@ def _cmd_exec(args: argparse.Namespace) -> int:
 def _cmd_ssh(args: argparse.Namespace) -> int:
     """Open a shell on an existing environment, or run one remote command."""
     _load_credentials()
-    hetzner_token = os.getenv("HETZNER_CLOUD_API_TOKEN")
-    if not hetzner_token:
-        log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
+    if not _provider_credentials():
         return 1
 
     tokens = list(getattr(args, "ssh_args", None) or [])
@@ -496,7 +530,7 @@ def _cmd_ssh(args: argparse.Namespace) -> int:
 
     storage_manager = None
     try:
-        storage_manager = StorageManager()
+        storage_manager = _new_storage_manager()
     except ValueError:
         log.debug("Storage manager not available; resolving resources via Hetzner API")
 
@@ -526,8 +560,7 @@ def _env_for_readonly_cmd(args: argparse.Namespace, usage: str, need_storage: bo
     Returns ``(env, name)`` on success, or ``(None, exit_code)``.
     """
     _load_credentials()
-    if not os.getenv("HETZNER_CLOUD_API_TOKEN"):
-        log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
+    if not _provider_credentials():
         return None, 1
     name = _env_name_or_pick(getattr(args, "name", None), getattr(args, "name_flag", None))
     if not name:
@@ -536,7 +569,7 @@ def _env_for_readonly_cmd(args: argparse.Namespace, usage: str, need_storage: bo
         return None, 1
     storage_manager = None
     try:
-        storage_manager = StorageManager()
+        storage_manager = _new_storage_manager()
     except ValueError:
         if need_storage:
             log.error("Object storage credentials are missing; cannot read environment state")
@@ -621,9 +654,7 @@ def _live_agent_summary(env: RemoteDevEnvironment) -> list[str]:
 def _cmd_apply(args: argparse.Namespace) -> int:
     """Re-run lifecycle playbooks on an existing environment."""
     _load_credentials()
-    hetzner_token = os.getenv("HETZNER_CLOUD_API_TOKEN")
-    if not hetzner_token:
-        log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
+    if not _provider_credentials():
         return 1
 
     name = _env_name_or_pick(
@@ -684,7 +715,7 @@ def _cmd_apply(args: argparse.Namespace) -> int:
 
     storage_manager = None
     try:
-        storage_manager = StorageManager()
+        storage_manager = _new_storage_manager()
     except ValueError:
         log.debug("Storage manager not available; resolving resources via Hetzner API")
 
@@ -751,9 +782,7 @@ def _pick_dev_target(env, project, args: argparse.Namespace):
 
 def _cmd_dev(args: argparse.Namespace) -> int:
     _load_credentials()
-    hetzner_token = os.getenv("HETZNER_CLOUD_API_TOKEN")
-    if not hetzner_token:
-        log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
+    if not _provider_credentials():
         return 1
 
     name = _env_name_or_pick(
@@ -767,7 +796,7 @@ def _cmd_dev(args: argparse.Namespace) -> int:
 
     storage_manager = None
     try:
-        storage_manager = StorageManager()
+        storage_manager = _new_storage_manager()
     except ValueError:
         log.debug("Storage manager not available; resolving resources via Hetzner API")
 
@@ -836,14 +865,12 @@ def _cmd_dev(args: argparse.Namespace) -> int:
 
 def _cmd_list(args: argparse.Namespace) -> int:
     _load_credentials()
-    hetzner_token = os.getenv("HETZNER_CLOUD_API_TOKEN")
-    if not hetzner_token:
-        log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
+    if not _provider_credentials():
         return 1
 
     storage_manager = None
     try:
-        storage_manager = StorageManager()
+        storage_manager = _new_storage_manager()
     except ValueError:
         pass
 
@@ -866,9 +893,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 def _cmd_delete(args: argparse.Namespace) -> int:
     _load_credentials()
-    hetzner_token = os.getenv("HETZNER_CLOUD_API_TOKEN")
-    if not hetzner_token:
-        log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
+    if not _provider_credentials():
         return 1
 
     names: list = []
@@ -895,7 +920,7 @@ def _cmd_delete(args: argparse.Namespace) -> int:
 
     storage_manager = None
     try:
-        storage_manager = StorageManager()
+        storage_manager = _new_storage_manager()
     except ValueError:
         log.debug("Storage manager not available; resolving resources via Hetzner API")
 
@@ -1042,9 +1067,7 @@ def _cmd_cache(args: argparse.Namespace) -> int:
         return 1
 
     _load_credentials()
-    hetzner_token = os.getenv("HETZNER_CLOUD_API_TOKEN")
-    if not hetzner_token:
-        log.error("Hetzner credentials missing. Run 'rig init' or set HETZNER_CLOUD_API_TOKEN")
+    if not _provider_credentials():
         return 1
 
     assume_yes = bool(getattr(args, "yes", False))
@@ -1263,20 +1286,20 @@ def main(argv=None):
         default=None,
         help=(
             "Cloud provider (default: from rig.yml host.provider, else hetzner). "
-            "hetzner is available; aws and gcp are recognized but not yet"
+            "hetzner and aws are available; gcp is recognized but not yet"
         ),
     )
     create_parser.add_argument(
         "--type",
         default=None,
-        help="Hetzner server type (default: from rig.yml host.server_type, else cax11)",
+        help="Server type (default: from rig.yml host.server_type, else cax11 on Hetzner, t4g.medium on AWS)",
     )
     create_parser.add_argument(
         "--availability-zone",
         "--region",
         dest="availability_zone",
         default=None,
-        help="Hetzner location / AZ (default: from rig.yml host.availability_zone, else hel1)",
+        help="Hetzner location or AWS region/AZ (default: from rig.yml host.availability_zone, else hel1 / the AWS profile region)",
     )
     create_parser.add_argument(
         "--image",

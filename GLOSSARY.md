@@ -1,12 +1,16 @@
 # Rig
 
-Rig provisions and tracks remote development environments on Hetzner Cloud for a team.
+Rig provisions and tracks remote development environments on Hetzner Cloud or AWS for a team.
 
 ## Language
 
 **Profile**:
-A named set of credentials for one Hetzner Cloud project, stored in the developer's personal rig config.
+A named set of credentials for one Hetzner Cloud project or one AWS account, stored in the developer's personal rig config. For AWS it names an AWS profile rather than holding keys.
 _Avoid_: Installation, account
+
+**AWS profile**:
+A profile in the AWS CLI's own config (`~/.aws/config`) that a Profile points at to reach an AWS account. Not the same thing as a Profile.
+_Avoid_: Profile (that is rig's), AWS account
 
 **State bucket**:
 The storage bucket holding environment state for one Profile within one workspace, shared by everyone working in that workspace.

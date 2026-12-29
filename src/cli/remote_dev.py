@@ -527,15 +527,16 @@ HOST_KIND_VM = "vm"
 HOST_KINDS = frozenset({HOST_KIND_VM})
 DEFAULT_SERVER_TYPE = "cax11"
 CLOUD_PROVIDER_HETZNER = "hetzner"
-# Recognized names. Only Hetzner can provision today.
-RECOGNIZED_CLOUD_PROVIDERS = frozenset({CLOUD_PROVIDER_HETZNER, "aws", "gcp"})
-IMPLEMENTED_CLOUD_PROVIDERS = frozenset({CLOUD_PROVIDER_HETZNER})
+CLOUD_PROVIDER_AWS = "aws"
+# Recognized names. Hetzner and AWS can provision today.
+RECOGNIZED_CLOUD_PROVIDERS = frozenset({CLOUD_PROVIDER_HETZNER, CLOUD_PROVIDER_AWS, "gcp"})
+IMPLEMENTED_CLOUD_PROVIDERS = frozenset({CLOUD_PROVIDER_HETZNER, CLOUD_PROVIDER_AWS})
 CLOUD_PROVIDER_ALIASES = {
     "hetzner": CLOUD_PROVIDER_HETZNER,
     "hetzner-cloud": CLOUD_PROVIDER_HETZNER,
     "hcloud": CLOUD_PROVIDER_HETZNER,
-    "aws": "aws",
-    "amazon": "aws",
+    "aws": CLOUD_PROVIDER_AWS,
+    "amazon": CLOUD_PROVIDER_AWS,
     "gcp": "gcp",
     "google": "gcp",
 }
@@ -551,6 +552,18 @@ def normalize_cloud_provider(value: str | None) -> str:
         known = ", ".join(sorted(RECOGNIZED_CLOUD_PROVIDERS))
         raise ValueError(f"Unsupported cloud provider {value!r}. Choose one of: {known}")
     return provider
+
+
+def _aws_default_server_type() -> str:
+    from cli.aws_provider import AWS_DEFAULT_SERVER_TYPE
+
+    return AWS_DEFAULT_SERVER_TYPE
+
+
+def _aws_default_region() -> str:
+    from cli.aws_provider import aws_default_region
+
+    return aws_default_region()
 
 
 def host_block(config: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -578,11 +591,12 @@ def host_block(config: dict[str, Any] | None = None) -> dict[str, Any]:
     block["provider"] = normalize_cloud_provider(
         block.get("provider") if isinstance(block.get("provider"), str) else None
     )
+    on_aws = block["provider"] == CLOUD_PROVIDER_AWS
     if not block.get("server_type"):
-        block["server_type"] = DEFAULT_SERVER_TYPE
+        block["server_type"] = _aws_default_server_type() if on_aws else DEFAULT_SERVER_TYPE
     if not block.get("availability_zone"):
         region = block.pop("region", None)
-        block["availability_zone"] = region or "hel1"
+        block["availability_zone"] = region or (_aws_default_region() if on_aws else "hel1")
     else:
         block.pop("region", None)
     if not block.get("image"):
@@ -1146,7 +1160,19 @@ class RemoteDevManager:
     ):
         self.hetzner_token = hetzner_token or os.getenv("HETZNER_CLOUD_API_TOKEN")
         self.base_url = "https://api.hetzner.cloud/v1"
+        self._init_common(storage_manager, is_test, workspace_dir, profile)
 
+        if not self.hetzner_token:
+            raise ValueError("Hetzner Cloud token missing. Please set HETZNER_CLOUD_API_TOKEN")
+
+    def _init_common(
+        self,
+        storage_manager: Any | None,
+        is_test: bool,
+        workspace_dir: str | None,
+        profile: str | None,
+    ) -> None:
+        """State-bucket setup shared by every cloud's manager."""
         # Storage manager for shared state
         self.storage_manager = storage_manager
         # Test mode uses its own throwaway bucket and never touches vars.yml.
@@ -1162,9 +1188,6 @@ class RemoteDevManager:
         else:
             self._state_bucket = os.getenv("STATE_BUCKET") or None
         self.state_prefix = "remote-dev/environments"
-
-        if not self.hetzner_token:
-            raise ValueError("Hetzner Cloud token missing. Please set HETZNER_CLOUD_API_TOKEN")
 
     def _request(self, method: str, endpoint: str, data: dict[str, Any] | None = None) -> dict[str, Any]:
         """Make API request to Hetzner Cloud"""
@@ -1605,7 +1628,7 @@ class RemoteDevManager:
                         return False
                     raise StateBucketError(
                         f"State bucket {name!r} is not accessible with these credentials. "
-                        "Check that the profile points at your team's Hetzner project."
+                        "Check that the profile points at your team's cloud project or account."
                     )
             return True
         except StateBucketError:
@@ -2023,6 +2046,22 @@ PROVIDER_TOKENS_ENV_FILE = provider_tokens_env_file(workspace_home())
 SOURCE_PROVIDER_TOKENS = source_provider_tokens(workspace_home())
 
 
+def _workspace_aws_config() -> dict[str, Any] | None:
+    """``{"host": ...}`` from the current Workspace's rig.yml when it targets AWS.
+
+    Commands that act on an existing Environment (attach, delete, list) build
+    it without a config; this is how they learn the Workspace uses AWS.
+    """
+    try:
+        project = ProjectConfig(os.getcwd())
+        if not project.load() or not project.config:
+            return None
+        host = host_block(project.config)
+    except Exception:
+        return None
+    return {"host": host} if host.get("provider") == CLOUD_PROVIDER_AWS else None
+
+
 class RemoteDevEnvironment:
     """Manages a complete remote development environment"""
 
@@ -2030,6 +2069,8 @@ class RemoteDevEnvironment:
         self, name: str | None = None, config: dict[str, Any] | None = None, storage_manager: Any | None = None
     ):
         self.name = name or f"dev-{uuid.uuid4().hex[:8]}"
+        if config is None:
+            config = _workspace_aws_config()
         self.config = config or {}
 
         # Host details. provider is the cloud; type is the kind (vm).
@@ -2047,7 +2088,13 @@ class RemoteDevEnvironment:
             raise ValueError(f"Cloud provider {self.provider!r} is not available yet (supported now: {available})")
 
         self.hetzner_token = os.getenv("HETZNER_CLOUD_API_TOKEN")
-        self.manager = RemoteDevManager(self.hetzner_token, storage_manager)
+        self.manager: RemoteDevManager
+        if self.provider == CLOUD_PROVIDER_AWS:
+            from cli.aws_provider import AwsRemoteDevManager
+
+            self.manager = AwsRemoteDevManager(storage_manager=storage_manager, region=self.region)
+        else:
+            self.manager = RemoteDevManager(self.hetzner_token, storage_manager)
 
         # SSH key
         self.ssh_key_name = f"{self.name}-key"
@@ -2057,6 +2104,7 @@ class RemoteDevEnvironment:
         self.ssh_key_id: Any | None = None
         self.ssh_private_key: str | None = None
         self.ssh_public_key: str | None = None
+        self._generated_key_path: str | None = None
 
         # Firewall
         self.firewall_name = f"{self.name}-fw"
@@ -2211,6 +2259,25 @@ class RemoteDevEnvironment:
             return False
         return self.manager.save_local_key(self.name, self.ssh_private_key, shared)
 
+    def adopt_generated_key(self) -> None:
+        """Move a just-generated key to the cache path of its State bucket.
+
+        On a Workspace's first create there is no State bucket when the key is
+        generated, so it lands in the unscoped cache; storing the key creates the
+        bucket, and everything after reads the scoped path. Moving the key
+        (rather than copying) leaves no decrypted private key behind.
+        """
+        source = self._generated_key_path
+        if not source or not os.path.exists(source):
+            return
+        dest = new_ssh_key_path(self._key_scope(), self.ssh_key_name)
+        if os.path.abspath(source) == os.path.abspath(dest):
+            return
+        for suffix in ("", ".pub"):
+            if os.path.exists(source + suffix):
+                os.replace(source + suffix, dest + suffix)
+        self._generated_key_path = dest
+
     def ensure_local_key(self) -> str | None:
         """Path of the Local key, fetching it from the State bucket if not cached.
 
@@ -2263,6 +2330,7 @@ class RemoteDevEnvironment:
                 log.error("SSH key generation failed: %s", result.stderr)
                 return False
 
+            self._generated_key_path = key_path
             with open(key_path) as private_key_file:
                 self.ssh_private_key = private_key_file.read()
             with open(f"{key_path}.pub") as public_key_file:
@@ -2372,6 +2440,7 @@ class RemoteDevEnvironment:
             log.error("Could not store the Local key in the State bucket; not creating the server")
             return False
 
+        self.adopt_generated_key()
         scope = self._key_scope()
         if scope:
             self.hetzner_key_name = f"{self.name}-{scope}-key"
@@ -2954,7 +3023,7 @@ class RemoteDevEnvironment:
 
         found_any = bool(self.vm_id or self.firewall_id or self.ssh_key_id)
         if not found_any:
-            log.warning("No Hetzner resources found for '%s'", self.name)
+            log.warning("No %s resources found for '%s'", self.provider, self.name)
         return found_any
 
     def run_destroy_playbooks(
