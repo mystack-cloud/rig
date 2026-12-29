@@ -159,6 +159,7 @@ jobs:
 
       - name: Run E2E tests
         run: |
+          # tests/test_real_e2e_aws.py is left out until CI has AWS credentials.
           # wg-quick needs root. Preserve PATH so the runner's pytest and ansible stay visible.
           sudo env \
             PATH="$PATH" \
@@ -167,4 +168,4 @@ jobs:
             HETZNER_S3_SECRET_KEY="$HETZNER_S3_SECRET_KEY" \
             S3_ENDPOINT_URL="$S3_ENDPOINT_URL" \
             RIG_GITHUB_PAT="$RIG_GITHUB_PAT" \
-            python -m pytest tests/ -v -m e2e --tb=short
+            python -m pytest tests/ -v -m e2e --tb=short --ignore=tests/test_real_e2e_aws.py
