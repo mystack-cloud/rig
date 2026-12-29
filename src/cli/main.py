@@ -1271,9 +1271,14 @@ def main(argv=None):
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
-    subparsers.add_parser(
+    init_parser = subparsers.add_parser(
         "init",
         help="Interactively initialize a multi-repo environment from nearby git projects",
+    )
+    init_parser.add_argument(
+        "--provider",
+        default=None,
+        help="Cloud provider written to rig.yml host.provider (hetzner or aws; default: the existing rig.yml, else hetzner)",
     )
 
     create_parser = subparsers.add_parser(
@@ -1796,7 +1801,8 @@ def main(argv=None):
     )
 
     if args.command == "init":
-        return 0 if interactive_env_init() else 1
+        provider = getattr(args, "provider", None)
+        return 0 if (interactive_env_init(provider=provider) if provider else interactive_env_init()) else 1
     if args.command == "create":
         return _cmd_create(args)
     if args.command == "apply":

@@ -274,7 +274,7 @@ destroy playbooks:
 
 | Command | What happens |
 | --- | --- |
-| **init** | Scaffold `rig.yml` + `.rig/`. Collect Hetzner creds, repo PATs, agent choices and a key per agent. |
+| **init** | Scaffold `rig.yml` + `.rig/`. Collect Hetzner creds (or, with `--provider aws`, the AWS profile and region), repo PATs, agent choices and a key per agent. `--provider` writes that cloud's defaults into `host`; without it an existing `rig.yml` decides, else Hetzner. |
 | **repo** | `rig repo add <url> [--name] [--dest] [--no-pat] [--apply [NAME]]`, `rig repo remove <name> [--apply [NAME]]`, `rig repo list`. Edit the Workspace's Repos without `rig init`. See [Managing Repos](#managing-repos). |
 | **create** | Boot VM (base/system snapshot). Run provision → configure → authorize → materialize. Snapshot after **configure** only. |
 | **apply** | Default: authorize → materialize. Flags: `--provision` / `--configure` / `--authorize` / `--materialize` / `--finalize` / `--destroy` (playbooks only; the VM stays). `--tags` and `--skip-tags` are passed to every playbook in the run. |
@@ -419,7 +419,7 @@ See `docs/adr/0002-outputs-as-separate-object-via-file-handoff.md`.
 
 ### AWS
 
-Set `host.provider: aws` in `rig.yml` (or pass `rig create --provider aws`) and point a rig Profile at an AWS CLI profile in `~/.rig/config`:
+Run `rig init --provider aws` for a new Workspace (it writes `host.provider: aws` with AWS defaults and asks for the AWS profile and region), or set `host.provider: aws` in `rig.yml` yourself. `host.provider` is the Workspace's default cloud, so `rig create` needs no flag; `rig create --provider aws` overrides it once. Point a rig Profile at an AWS CLI profile in `~/.rig/config`:
 
 ```ini
 [profile aws-dev]

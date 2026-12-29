@@ -4740,8 +4740,13 @@ class ProjectConfig:
         ansible_enabled: bool = True,
         agent_type: str | None = None,
         agent_types: list[str] | None = None,
+        provider: str | None = None,
     ) -> bool:
-        """Idempotently initialize project config, adding any missing files."""
+        """Idempotently initialize project config, adding any missing files.
+
+        ``provider`` sets ``host.provider``: another cloud than the file has gets
+        that cloud's defaults, the same cloud keeps the file's own host settings.
+        """
         try:
             self.load()
             self._ensure_rig_dir()
@@ -4787,6 +4792,10 @@ class ProjectConfig:
 
             from cli.agents import resolve_configured_agents
 
+            if provider:
+                wanted = normalize_cloud_provider(provider)
+                if host_block(self.config).get("provider") != wanted:
+                    self.config["host"] = host_block({"host": {"provider": wanted, "type": HOST_KIND_VM}})
             if agent_types is not None or agent_type is not None:
                 selected_agents = self._set_agent_selection(
                     agent_types if agent_types is not None else agent_type,
@@ -5273,10 +5282,13 @@ class Workspace:
         editor: str | None = None,
         editors: list[str] | None = None,
         devcontainers: bool | None = None,
+        provider: str | None = None,
     ) -> bool:
         """Idempotently initialize workspace config and register selected repos.
 
         ``devcontainers`` sets ``editor.devcontainers``; None leaves it as it is.
+        ``provider`` sets ``host.provider``: another cloud than the file has gets
+        that cloud's defaults, the same cloud keeps the file's own host settings.
         """
         workspace_name = name or os.path.basename(self.path.rstrip(os.sep)) or "workspace"
         if not _valid_component_name(workspace_name):
@@ -5319,6 +5331,7 @@ class Workspace:
             ansible_enabled=True,
             agent_type=chosen_agent,
             agent_types=chosen_agents,
+            provider=provider,
         ):
             return False
 
@@ -5506,20 +5519,36 @@ def _store_git_author(root: str, identity: str, author: dict[str, str]) -> None:
         print(f"Git author saved to {os.path.relpath(path, root)}")
 
 
+def _existing_provider(start: str | None = None) -> str | None:
+    """Cloud named by the ``rig.yml`` in ``start`` (default: here), or None without one."""
+    try:
+        project = ProjectConfig(os.path.abspath(start or os.getcwd()))
+        if project.load() and project.config:
+            return host_block(project.config).get("provider")
+    except Exception:
+        pass
+    return None
+
+
 def interactive_env_init(
     start: str | None = None,
     input_fn=None,
     secret_fn=None,
     config_path: str | None = None,
     data_key_path: str | None = None,
+    provider: str | None = None,
 ) -> bool:
-    """Interactively initialize (or reinitialize) an environment."""
+    """Interactively initialize (or reinitialize) an environment.
+
+    ``provider`` picks the cloud for a new Workspace; without it an existing
+    ``rig.yml`` decides, else Hetzner.
+    """
     from cli.agents import (
         prompt_coding_agents,
         prompt_default_agent,
         resolve_configured_agents,
     )
-    from cli.config import RigConfig, ensure_credentials
+    from cli.config import RigConfig, ensure_aws_credentials, ensure_credentials
     from cli.encrypt import (
         collect_repo_pats,
         prompt_and_store_coding_agent_credentials,
@@ -5529,11 +5558,21 @@ def interactive_env_init(
     )
 
     try:
-        ensure_credentials(
-            RigConfig(path=config_path),
-            input_fn=input_fn,
-            secret_fn=secret_fn,
-        )
+        if provider:
+            provider = normalize_cloud_provider(provider)
+            if provider not in IMPLEMENTED_CLOUD_PROVIDERS:
+                available = ", ".join(sorted(IMPLEMENTED_CLOUD_PROVIDERS))
+                raise ValueError(f"Cloud provider '{provider}' is not available yet (supported now: {available})")
+        else:
+            provider = _existing_provider(start)
+        if provider == CLOUD_PROVIDER_AWS:
+            ensure_aws_credentials(RigConfig(path=config_path), input_fn=input_fn)
+        else:
+            ensure_credentials(
+                RigConfig(path=config_path),
+                input_fn=input_fn,
+                secret_fn=secret_fn,
+            )
     except ValueError as exc:
         print(f"Error: {exc}")
         return False
@@ -5685,6 +5724,7 @@ def interactive_env_init(
         editor=editor,
         editors=editors,
         devcontainers=devcontainers,
+        provider=provider,
     ):
         return False
 

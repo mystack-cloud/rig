@@ -281,3 +281,34 @@ def ensure_credentials(
     config.apply_to_environ()
     print(f"Saved credentials to {config.path} [{config.profile}]")
     return values
+
+
+def ensure_aws_credentials(
+    config: RigConfig | None = None,
+    input_fn: Callable[..., str] | None = None,
+    force_prompt: bool = False,
+) -> dict[str, str]:
+    """Return the Profile's AWS settings, asking for the AWS profile and region when unset.
+
+    Nothing secret is stored: ``aws_profile`` names a profile in ``~/.aws/config``.
+    Leave it blank to use boto3's default credential chain (environment keys, SSO...).
+    """
+    config = config or RigConfig()
+    resolved = config.resolve()
+    if resolved.get("aws_profile") and not force_prompt:
+        config.apply_to_environ()
+        return resolved
+
+    print(f"AWS settings ({config.profile} profile in {config.path})")
+    ask = input_fn or input
+    profile = resolved.get("aws_profile", "")
+    region = resolved.get("aws_region", "")
+    answer = ask(f"AWS profile from ~/.aws/config (blank = default credential chain) [{profile}]: ").strip()
+    profile = answer or profile
+    answer = ask(f"AWS region (blank = the profile's region) [{region}]: ").strip()
+    region = answer or region
+    values = {"aws_profile": profile, "aws_region": region}
+    config.set_profile(values)
+    config.apply_to_environ()
+    print(f"Saved AWS settings to {config.path} [{config.profile}]")
+    return {**resolved, **values}
